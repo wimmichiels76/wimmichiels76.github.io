@@ -1,0 +1,476 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Isochrones comparatives</title>
+<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="https://unpkg.com/@turf/turf@7.1.0/turf.min.js"></script>
+<style>
+:root{
+  --surface:#fcfcfb; --ink:#1a1a19; --ink-2:#4a4a46; --muted:#7a7a73; --border:#e5e4e0;
+  /* sequentiel : une seule teinte. Le plus proche est le plus fonce, comme sur
+     une carte d'accessibilite classique. */
+  --t1:#0d366b; --t2:#1c5cab; --t3:#2a78d6; --t4:#6da7ec; --t5:#b7d3f6;
+  /* divergent : perdu <-> commun <-> gagne */
+  --lost:#e34948; --same:#b8b5ad; --gain:#2a78d6;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;
+  color:var(--ink);background:var(--surface)}
+#app{display:flex;height:100%}
+#panel{width:340px;flex:none;overflow-y:auto;padding:16px;border-right:1px solid var(--border)}
+#map{flex:1;min-width:0}
+h1{font-size:16px;font-weight:600;letter-spacing:-.01em;margin:0 0 2px}
+h2{font-size:12px;font-weight:600;color:var(--ink-2);margin:18px 0 8px;padding-top:12px;
+  border-top:1px solid var(--border)}
+h2:first-of-type{border-top:0;padding-top:0}
+p.sub{margin:0 0 14px;color:var(--muted);font-size:12px}
+label{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px;cursor:pointer}
+label.block{display:block;cursor:default}
+input[type=file]{width:100%;font-size:12px;margin-top:4px}
+input[type=number],input[type=text],select{width:100%;padding:5px 7px;border:1px solid var(--border);
+  border-radius:5px;font:inherit;font-size:13px;background:#fff;color:var(--ink)}
+button{width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;background:#fff;
+  font:inherit;font-size:13px;cursor:pointer;color:var(--ink)}
+button:hover{background:#f3f3f1}
+.status{font-size:12px;color:var(--muted);margin:8px 0;min-height:18px}
+.warn{color:#8a4a00;background:#fdf4e3;border-left:3px solid #fab219;padding:8px 10px;
+  border-radius:0 4px 4px 0;font-size:12px;margin:10px 0}
+table{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px}
+th,td{text-align:left;padding:4px 2px;border-bottom:1px solid var(--border)}
+th{color:var(--muted);font-weight:500}
+td.num{text-align:right;font-variant-numeric:tabular-nums}
+.sw{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:7px;
+  vertical-align:-1px;border:1px solid rgba(0,0,0,.12)}
+.hint{font-size:11px;color:var(--muted);margin-top:4px}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="panel">
+    <h1>Isochrones comparatives</h1>
+    <p class="sub">Réseau exporté depuis ANYWAYS — les sens uniques sont respectés.<br>
+      <span style="color:var(--muted)">version 2026-10-21b</span></p>
+
+    <h2>1 · Réseaux</h2>
+    <label class="block">Scénario A — existant
+      <input type="file" id="fileA" accept=".geojson,.json">
+    </label>
+    <label class="block" style="margin-top:8px">Scénario B — projet <span style="color:var(--muted)">(facultatif)</span>
+      <input type="file" id="fileB" accept=".geojson,.json">
+    </label>
+    <div class="status" id="load"></div>
+    <div id="filewarn"></div>
+
+    <h2>2 · Paramètres</h2>
+    <label class="block">Seuils, en minutes
+      <input type="text" id="bands" value="2, 4, 6, 8, 10">
+    </label>
+    <label class="block" style="margin-top:8px">Vitesse par défaut (km/h)
+      <input type="number" id="defspeed" value="30" min="5" max="130" step="5">
+    </label>
+    <label style="margin-top:10px">
+      <input type="checkbox" id="oneway" checked>
+      Respecter les sens de circulation
+    </label>
+    <div class="hint">Décochez pour voir l'erreur courante : chaque tronçon devient
+      praticable dans les deux sens.</div>
+
+    <h2>3 · Affichage</h2>
+    <select id="shape">
+      <option value="zones">Zones</option>
+      <option value="lines">Réseau atteint</option>
+    </select>
+    <select id="mode" style="margin-top:8px">
+      <option value="A">Scénario A</option>
+      <option value="B">Scénario B</option>
+      <option value="D">Différence B − A</option>
+    </select>
+    <button id="clear" style="margin-top:8px">Effacer le point de départ</button>
+
+    <div class="status" id="msg">Cliquez sur la carte pour placer un lieu de départ.</div>
+
+    <h2>Légende</h2>
+    <div id="legend"></div>
+    <div id="table"></div>
+  </div>
+  <div id="map"></div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const NET = {A:null, B:null};
+let origin = null, pending = null;
+
+const map = new maplibregl.Map({
+  container:'map',
+  style:'https://tiles.openfreemap.org/styles/positron',
+  center:[2.3285,48.9740], zoom:12
+});
+map.addControl(new maplibregl.NavigationControl({showCompass:false}),'top-right');
+
+/* ---------------------------------------------------------------------------
+   Graphe oriente.
+   L'export ANYWAYS contient UNE ENTITE PAR SENS AUTORISE, la geometrie etant
+   dessinee dans le sens du trafic. On ajoute donc un seul arc par entite, du
+   premier au dernier sommet : aucun sens unique n'est parcouru a l'envers.
+--------------------------------------------------------------------------- */
+function metres(a, b){
+  const R = 6371008.8, rad = Math.PI/180;
+  const dx = (b[0]-a[0])*rad*Math.cos((a[1]+b[1])/2*rad), dy = (b[1]-a[1])*rad;
+  return Math.hypot(dx,dy)*R;
+}
+function lineLength(c){ let s=0; for(let i=1;i<c.length;i++) s+=metres(c[i-1],c[i]); return s; }
+
+function buildGraph(features, defSpeed, bothWays){
+  const idx = new Map(), nodes = [];
+  const nodeId = c => {
+    const k = c[0]+','+c[1];
+    let i = idx.get(k);
+    if(i === undefined){ i = nodes.length; idx.set(k,i); nodes.push(c); }
+    return i;
+  };
+  const head = [], next = [], from = [], to = [], w = [], eid = [];
+  const addArc = (u,v,cost,f) => { from.push(u); to.push(v); w.push(cost); eid.push(f);
+                                   next.push(head[u] === undefined ? -1 : head[u]); head[u] = next.length-1; };
+  const edges = [];
+  for(const f of features){
+    const g = f.geometry;
+    if(!g || g.type !== 'LineString' || g.coordinates.length < 2) continue;
+    const c = g.coordinates;
+    const len = lineLength(c);
+    if(!(len > 0)) continue;
+    const ms = parseInt(f.properties && f.properties.maxspeed, 10);
+    const kmh = Number.isFinite(ms) && ms > 0 ? ms : defSpeed;
+    const u = nodeId(c[0]), v = nodeId(c[c.length-1]);
+    const e = edges.length;
+    edges.push({u, v, len, coords:c});
+    addArc(u, v, len/(kmh/3.6), e);
+    if(bothWays) addArc(v, u, len/(kmh/3.6), e);
+  }
+  return {nodes, head, next, from, to, w, eid, edges};
+}
+
+class Heap{
+  constructor(){ this.a=[]; }
+  push(p,v){ const a=this.a; a.push([p,v]); let i=a.length-1;
+    while(i>0){ const j=(i-1)>>1; if(a[j][0]<=a[i][0])break; [a[i],a[j]]=[a[j],a[i]]; i=j; } }
+  pop(){ const a=this.a, top=a[0], last=a.pop();
+    if(a.length){ a[0]=last; let i=0;
+      for(;;){ const l=2*i+1, r=l+1; let m=i;
+        if(l<a.length&&a[l][0]<a[m][0])m=l; if(r<a.length&&a[r][0]<a[m][0])m=r;
+        if(m===i)break; [a[i],a[m]]=[a[m],a[i]]; i=m; } }
+    return top; }
+  get size(){ return this.a.length; }
+}
+
+function nearestNode(G, lon, lat){
+  let best=-1, bd=Infinity;
+  for(let i=0;i<G.nodes.length;i++){
+    const d = metres(G.nodes[i], [lon,lat]);
+    if(d<bd){ bd=d; best=i; }
+  }
+  return {node:best, dist:bd};
+}
+
+function dijkstra(G, src, limit){
+  const dist = new Float64Array(G.nodes.length).fill(Infinity);
+  dist[src] = 0;
+  const h = new Heap(); h.push(0, src);
+  while(h.size){
+    const [d,u] = h.pop();
+    if(d > dist[u]) continue;
+    if(d > limit) break;
+    for(let a = G.head[u] === undefined ? -1 : G.head[u]; a !== -1; a = G.next[a]){
+      const v = G.to[a], nd = d + G.w[a];
+      if(nd < dist[v] && nd <= limit){ dist[v] = nd; h.push(nd, v); }
+    }
+  }
+  return dist;
+}
+
+function edgeTimes(G, dist, limit){
+  const t = new Float64Array(G.edges.length).fill(Infinity);
+  for(let a=0; a<G.to.length; a++){
+    const e = G.eid[a];
+    const du = dist[G.from[a]];
+    if(!Number.isFinite(du)) continue;
+    const arr = du + G.w[a];
+    if(arr <= limit && arr < t[e]) t[e] = arr;
+  }
+  return t;
+}
+
+/* ---------------------------------------------------------------------------
+   Des noeuds atteints aux zones.
+   On pose une grille reguliere, on donne a chaque point de grille le temps du
+   noeud atteint le plus proche (dans un rayon), puis turf.isobands en tire les
+   contours. C'est la facon habituelle de passer d'un reseau a des surfaces.
+--------------------------------------------------------------------------- */
+const CELL = 0.0025;
+function reachIndex(G, dist){
+  const bucket = new Map();
+  for(let i=0;i<G.nodes.length;i++){
+    if(!Number.isFinite(dist[i])) continue;
+    const c = G.nodes[i];
+    const k = Math.floor(c[0]/CELL)+'|'+Math.floor(c[1]/CELL);
+    if(!bucket.has(k)) bucket.set(k,[]);
+    bucket.get(k).push([c, dist[i]/60]);
+  }
+  return bucket;
+}
+/* Rayon de rattachement : un point de grille prend le temps du noeud atteint le
+   plus proche s'il est dans ce rayon. 260 m referme les trous entre rues
+   parallelles sans deborder sur les ilots non desservis. */
+const RADIUS = 260;
+function nearestTime(bucket, x, y, R){
+  let best = Infinity;
+  const i0 = Math.floor(x/CELL), j0 = Math.floor(y/CELL);
+  /* la maille vaut CELL degres, soit moins de metres en longitude qu'en
+     latitude : on balaie assez de cellules pour couvrir R dans les deux sens. */
+  const span = Math.max(1, Math.ceil(R / (CELL*111320*Math.cos(y*Math.PI/180))));
+  for(let i=i0-span;i<=i0+span;i++) for(let j=j0-span;j<=j0+span;j++){
+    const b = bucket.get(i+'|'+j);
+    if(!b) continue;
+    for(const [c,t] of b) if(t < best && metres(c,[x,y]) <= R) best = t;
+  }
+  return best;
+}
+function zones(G, dist, B){
+  const pts = [];
+  for(let i=0;i<G.nodes.length;i++) if(Number.isFinite(dist[i])) pts.push(G.nodes[i]);
+  if(pts.length < 3) return null;
+  let x0=180,y0=90,x1=-180,y1=-90;
+  for(const c of pts){ if(c[0]<x0)x0=c[0]; if(c[0]>x1)x1=c[0]; if(c[1]<y0)y0=c[1]; if(c[1]>y1)y1=c[1]; }
+  const pad = 0.004;
+  const bucket = reachIndex(G, dist);
+  /* taille de maille : assez fine pour le detail, bornee pour rester rapide */
+  let km = 0.09;
+  const span = turf.distance([x0,y0],[x1,y1],{units:'kilometers'});
+  while((span/km)*(span/km) > 60000 && km < 1) km *= 1.5;
+  const grid = turf.pointGrid([x0-pad,y0-pad,x1+pad,y1+pad], km, {units:'kilometers'});
+  for(const p of grid.features){
+    const [x,y] = p.geometry.coordinates;
+    const t = nearestTime(bucket, x, y, RADIUS);
+    p.properties.t = Number.isFinite(t) ? t : 999;
+  }
+  const out = turf.isobands(grid, [0, ...B], {zProperty:'t'});
+  /* isobands rend parfois des anneaux dans le mauvais sens : l'aire ressort
+     negative et le remplissage se dessine a l'envers. */
+  out.features = out.features.map(f => turf.rewind(f, {reverse:false}));
+  return dropSlivers(out);
+}
+
+/* Les anneaux minuscules sont du bruit d'interpolation - plus petits que le
+   rayon de rattachement, ils ne representent aucun ilot reel. Surtout, en
+   dezoomant ils se reduisent a moins d'un pixel de tuile, s'effondrent en
+   triangles et produisent les rayures qu'on voit sur la carte. On les retire. */
+const MIN_RING_M2 = 60000;
+function dropSlivers(fc){
+  const keep = [];
+  for(const f of fc.features){
+    const polys = f.geometry.type === 'MultiPolygon'
+      ? f.geometry.coordinates : [f.geometry.coordinates];
+    const kept = [];
+    for(const p of polys){
+      if(Math.abs(turf.area(turf.polygon([p[0]]))) < MIN_RING_M2) continue;
+      kept.push([p[0], ...p.slice(1).filter(h =>
+        Math.abs(turf.area(turf.polygon([h]))) >= MIN_RING_M2)]);
+    }
+    if(!kept.length) continue;
+    keep.push({type:'Feature', properties:f.properties,
+      geometry: kept.length === 1 ? {type:'Polygon', coordinates:kept[0]}
+                                  : {type:'MultiPolygon', coordinates:kept}});
+  }
+  return {type:'FeatureCollection', features:keep};
+}
+
+function bandsOf(){
+  return $('#bands').value.split(',').map(s=>parseFloat(s.trim()))
+         .filter(n=>Number.isFinite(n)&&n>0).sort((a,b)=>a-b);
+}
+const RAMP = ['--t1','--t2','--t3','--t4','--t5'];
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+function compute(which){
+  const net = NET[which];
+  if(!net || !origin) return null;
+  const B = bandsOf(); if(!B.length) return null;
+  const limit = B[B.length-1]*60;
+  const G = net.graph;
+  const s = nearestNode(G, origin.lng, origin.lat);
+  const dist = dijkstra(G, s.node, limit);
+  return {G, dist, B, limit, snap:s.dist};
+}
+
+function render(){
+  if(!origin){ paint([], 'none'); $('#legend').innerHTML=''; $('#table').innerHTML=''; return; }
+  const mode = $('#mode').value, shape = $('#shape').value;
+  $('#msg').textContent = 'Calcul…';
+
+  setTimeout(()=>{
+    let feats = [], rows = [], legend = '', unit = 'km²';
+
+    if(mode === 'D'){
+      const a = compute('A'), b = compute('B');
+      if(!a || !b){ $('#msg').textContent = 'Chargez les deux réseaux pour la différence.'; return; }
+      const outer = r => {
+        const z = zones(r.G, r.dist, [r.B[r.B.length-1]]);
+        if(!z || !z.features.length) return null;
+        return z.features[z.features.length-1];
+      };
+      const pa = outer(a), pb = outer(b);
+      if(!pa || !pb){ $('#msg').textContent = 'Zone trop petite pour être contourée.'; return; }
+      const fc = (x,y) => turf.featureCollection([x,y]);
+      const gain = turf.difference(fc(pb,pa)), lost = turf.difference(fc(pa,pb)),
+            same = turf.intersect(fc(pa,pb));
+      const add = (g,cls) => { if(g){ g.properties = {cls}; feats.push(g); } };
+      add(same,'same'); add(lost,'lost'); add(gain,'gain');
+      legend = [['gain','Accessible seulement dans B'],['same','Accessible dans les deux'],
+                ['lost','Accessible seulement dans A']]
+        .map(([c,l])=>`<label class="block"><span class="sw" style="background:${css('--'+c)}"></span>${l}</label>`).join('');
+      rows = [['Seulement B', gain?Math.abs(turf.area(gain))/1e6:0],
+              ['Les deux',    same?Math.abs(turf.area(same))/1e6:0],
+              ['Seulement A', lost?Math.abs(turf.area(lost))/1e6:0]];
+      $('#msg').textContent = `Différence · départ raccroché à ${Math.round(a.snap)} m du réseau.`;
+      paint(feats, 'D');
+    } else {
+      const r = compute(mode);
+      if(!r){ $('#msg').textContent = `Chargez d'abord le réseau ${mode}.`; return; }
+      if(shape === 'zones'){
+        const z = zones(r.G, r.dist, r.B);
+        if(!z){ $('#msg').textContent = 'Zone trop petite pour être contourée.'; return; }
+        z.features.forEach((f,i)=>{ f.properties = {band:i}; });
+        feats = z.features;
+        rows = feats.map((f,i)=>[`${i?r.B[i-1]:0} – ${r.B[i]} min`, Math.abs(turf.area(f))/1e6]);
+      } else {
+        unit = 'km';
+        const t = edgeTimes(r.G, r.dist, r.limit);
+        const tot = new Array(r.B.length).fill(0);
+        for(let e=0;e<r.G.edges.length;e++){
+          if(!Number.isFinite(t[e])) continue;
+          const b = r.B.findIndex(x => t[e]/60 <= x);
+          if(b < 0) continue;
+          tot[b] += r.G.edges[e].len;
+          feats.push({type:'Feature', properties:{band:b},
+                      geometry:{type:'LineString', coordinates:r.G.edges[e].coords}});
+        }
+        rows = r.B.map((m,i)=>[`${i?r.B[i-1]:0} – ${m} min`, tot[i]/1000]);
+      }
+      legend = r.B.map((m,i)=>
+        `<label class="block"><span class="sw" style="background:${css(RAMP[Math.min(i,4)])}"></span>${i?r.B[i-1]:0} – ${m} min</label>`
+      ).join('');
+      $('#msg').textContent = `Scénario ${mode} · départ raccroché à ${Math.round(r.snap)} m du réseau.`;
+      paint(feats, shape === 'zones' ? 'Z' : 'L');
+    }
+
+    $('#legend').innerHTML = legend;
+    const sum = rows.reduce((s,[,v])=>s+v,0);
+    $('#table').innerHTML =
+      `<table><thead><tr><th>Classe</th><th class="num">${unit}</th></tr></thead><tbody>`
+      + rows.map(([l,v])=>`<tr><td>${l}</td><td class="num">${v.toFixed(2)}</td></tr>`).join('')
+      + `<tr><td><b>Total</b></td><td class="num"><b>${sum.toFixed(2)}</b></td></tr></tbody></table>`;
+  }, 10);
+}
+
+function paint(feats, kind){
+  pending = {feats, kind};
+  const src = map.getSource('iso');
+  if(src) src.setData({type:'FeatureCollection', features:feats});
+  if(!map.getLayer('iso-fill')) return;
+  const byBand = ['match',['get','band'],0,css('--t1'),1,css('--t2'),2,css('--t3'),
+                  3,css('--t4'),css('--t5')];
+  const byCls  = ['match',['get','cls'],'gain',css('--gain'),'lost',css('--lost'),css('--same')];
+  const colour = kind === 'D' ? byCls : byBand;
+  map.setPaintProperty('iso-fill','fill-color',colour);
+  map.setPaintProperty('iso-fill','fill-opacity', kind === 'L' ? 0 : 0.55);
+  map.setPaintProperty('iso-line','line-color',colour);
+  map.setPaintProperty('iso-line','line-opacity', kind === 'L' ? 0.95 : 0.9);
+  map.setPaintProperty('iso-line','line-width',
+    kind === 'L' ? ['interpolate',['linear'],['zoom'],11,1.4,14,2.6,17,5] : 1.2);
+}
+
+map.on('load', ()=>{
+  /* tolerance 0 : sans cela MapLibre simplifie par niveau de zoom et casse les
+     anneaux en dezoomant (17 anneaux sur 44 abimes au zoom 10, mesure). */
+  map.addSource('iso',{type:'geojson',tolerance:0,
+    data:{type:'FeatureCollection',features:[]}});
+  map.addLayer({id:'iso-fill',type:'fill',source:'iso',paint:{'fill-opacity':0.55}});
+  map.addLayer({id:'iso-line',type:'line',source:'iso',
+    layout:{'line-cap':'round','line-join':'round'},paint:{'line-width':1.2}});
+  map.addSource('org',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
+  map.addLayer({id:'org-pt',type:'circle',source:'org',
+    paint:{'circle-radius':6,'circle-color':'#1a1a19','circle-stroke-width':2,'circle-stroke-color':'#fff'}});
+  if(origin) setOriginDot();
+  if(pending) paint(pending.feats, pending.kind);
+});
+map.on('error', e => {
+  const m = e && e.error && e.error.message;
+  if(m) $('#load').textContent = 'Fond de carte : ' + m;
+});
+
+function setOriginDot(){
+  const s = map.getSource('org');
+  if(s) s.setData({type:'FeatureCollection',features:[
+    {type:'Feature',properties:{},geometry:{type:'Point',coordinates:[origin.lng,origin.lat]}}]});
+}
+map.on('click', e=>{ origin = e.lngLat; setOriginDot(); render(); });
+
+/* Un export d'itineraires (…_routes.geojson) contient quelques longues lignes et
+   ne forme pas un reseau : c'est la confusion la plus facile a faire. */
+function checkFile(feats, name){
+  const n = feats.length;
+  const pts = feats.reduce((s,f)=>s+(f.geometry&&f.geometry.coordinates?f.geometry.coordinates.length:0),0)/Math.max(n,1);
+  if(n < 50 && pts > 20)
+    return `<div class="warn"><b>${name}</b> ressemble à un export d'<b>itinéraires</b>
+      (${n} lignes de ${Math.round(pts)} points). Chargez le réseau du scénario —
+      le fichier <code>scenario_…geojson</code> <b>sans</b> le suffixe <code>_routes</code>.</div>`;
+  if(n < 2000)
+    return `<div class="warn"><b>${name}</b> ne contient que ${n} tronçons. C'est peut-être
+      l'export d'une planification d'itinéraires et non le réseau complet : l'isochrone
+      suivra alors uniquement ces axes.</div>`;
+  return '';
+}
+
+function load(which, file){
+  if(!file) return;
+  $('#load').textContent = `Lecture de ${file.name}…`;
+  const fr = new FileReader();
+  fr.onload = () => {
+    try{
+      const feats = (JSON.parse(fr.result).features) || [];
+      NET[which] = {name:file.name, feats};
+      rebuild(which);
+      $('#filewarn').innerHTML = checkFile(feats, file.name);
+      $('#load').textContent =
+        `A : ${NET.A ? NET.A.graph.edges.length.toLocaleString('fr') : '—'} tronçons · `
+      + `B : ${NET.B ? NET.B.graph.edges.length.toLocaleString('fr') : '—'}`;
+      if(which === 'A' && feats.length) map.jumpTo({center:feats[0].geometry.coordinates[0], zoom:12});
+      render();
+    }catch(err){ $('#load').textContent = 'Fichier illisible : ' + err.message; }
+  };
+  fr.readAsText(file);
+}
+function rebuild(which){
+  if(!NET[which]) return;
+  NET[which].graph = buildGraph(NET[which].feats, parseFloat($('#defspeed').value)||30,
+                                !$('#oneway').checked);
+}
+$('#fileA').addEventListener('change', e => load('A', e.target.files[0]));
+$('#fileB').addEventListener('change', e => load('B', e.target.files[0]));
+for(const id of ['#mode','#shape','#bands']) $(id).addEventListener('change', render);
+for(const id of ['#defspeed','#oneway'])
+  $(id).addEventListener('change', ()=>{ rebuild('A'); rebuild('B'); render(); });
+$('#clear').addEventListener('click', ()=>{
+  origin = null;
+  const s = map.getSource('org');
+  if(s) s.setData({type:'FeatureCollection',features:[]});
+  paint([], 'none');
+  $('#legend').innerHTML=''; $('#table').innerHTML='';
+  $('#msg').textContent = 'Cliquez sur la carte pour placer un lieu de départ.';
+});
+</script>
+</body>
+</html>

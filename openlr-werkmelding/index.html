@@ -1,0 +1,664 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Meld werken in je straat; de app maakt per rijrichting een OpenLR-code en een DATEX II-record. Demo op het wegennet van Aarschot.">
+<title>Werken in mijn straat</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700;800&family=Overpass+Mono:wght@400;600&display=swap">
+<style>
+/* Kaart links (op gsm boven), meldformulier rechts; de werf zelf als rood-wit hek op de kaart. */
+:root{
+  --bg:#eceef0; --panel:#ffffff; --fg:#1b2026; --muted:#5b6570; --line:#d3d8de; --soft:#f4f5f7;
+  --accent:#d9520e; --accent-ink:#ffffff; --hek:#c41d2c; --ok:#1d7a4b; --warn:#a15c00;
+  --f-ui:"Overpass",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"Overpass Mono",ui-monospace,Consolas,monospace;
+  --shadow:0 1px 2px rgb(20 25 30 / .08),0 4px 14px rgb(20 25 30 / .08);
+  --map-filter:none;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#121518; --panel:#1b1f24; --fg:#e6eaee; --muted:#9aa4ae; --line:#2e353c; --soft:#22282e;
+  --accent:#ff7b36; --accent-ink:#1b1f24; --hek:#ff5a66; --ok:#4cc28a; --warn:#f0a840;
+  --shadow:0 1px 2px rgb(0 0 0 / .4),0 4px 14px rgb(0 0 0 / .35);
+  --map-filter:invert(1) brightness(.82) contrast(.92); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#121518; --panel:#1b1f24; --fg:#e6eaee; --muted:#9aa4ae; --line:#2e353c; --soft:#22282e;
+  --accent:#ff7b36; --accent-ink:#1b1f24; --hek:#ff5a66; --ok:#4cc28a; --warn:#f0a840;
+  --shadow:0 1px 2px rgb(0 0 0 / .4),0 4px 14px rgb(0 0 0 / .35);
+  --map-filter:invert(1) brightness(.82) contrast(.92); color-scheme:dark}
+
+html,body{height:100%}
+body{background:var(--bg);color:var(--fg);font:15px/1.45 var(--f-ui);margin:0}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.app{display:grid;grid-template-columns:minmax(0,1fr) 452px;height:100%}
+#map{position:relative;background:var(--soft);min-height:0}
+.panel{background:var(--panel);border-left:1px solid var(--line);overflow-y:auto;min-width:0;display:flex;flex-direction:column}
+@media (max-width:820px){
+  .app{grid-template-columns:1fr;grid-template-rows:44% 56%}
+  .panel{border-left:0;border-top:1px solid var(--line)}
+}
+
+header.top{padding:18px 20px 0;display:grid;gap:2px}
+header.top h1{font-size:22px;font-weight:800;letter-spacing:-.01em;margin:0;text-wrap:balance}
+header.top .sub{color:var(--muted);font-size:13px}
+.tabs{display:flex;gap:4px;padding:14px 20px 0;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel);z-index:5}
+.tabs button{border:0;background:none;padding:8px 10px 9px;font-weight:700;font-size:14px;color:var(--muted);border-bottom:3px solid transparent;cursor:pointer;margin-bottom:-1px}
+.tabs button[aria-selected="true"]{color:var(--fg);border-bottom-color:var(--accent)}
+.tabs .n{font-family:var(--f-mono);font-size:12px;font-weight:600;margin-left:4px;color:var(--muted)}
+.view{padding:16px 20px 28px;display:grid;gap:18px;min-width:0}
+
+.step{display:grid;gap:8px;min-width:0}
+.step h2{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;margin:0;color:var(--muted);display:flex;gap:8px;align-items:center}
+.step h2 .nr{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--soft);color:var(--fg);font-size:11px;letter-spacing:0;border:1px solid var(--line)}
+.step.done h2 .nr{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.step.off{opacity:.45;pointer-events:none}
+.hint{font-size:13px;color:var(--muted);margin:0}
+.hint b{color:var(--fg)}
+input[type=text],input[type=date],select,textarea{width:100%;border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:8px 10px;min-width:0}
+textarea{resize:vertical;min-height:64px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.row label,.field{display:grid;gap:4px;font-size:13px;font-weight:600;min-width:0}
+.chip{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--soft);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-weight:700}
+.chip small{font-weight:400;color:var(--muted);font-family:var(--f-mono);font-size:12px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg label{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:6px;padding:7px 10px;font-size:14px;cursor:pointer;background:var(--panel)}
+.seg label:has(input:checked){border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.seg label:has(input:disabled){opacity:.45;cursor:default}
+.seg input{accent-color:var(--accent);margin:0}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:7px 12px;font-weight:700;font-size:13px;cursor:pointer}
+.btn:hover{border-color:var(--muted)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-size:15px;padding:11px 16px;width:100%}
+.btn.primary:disabled{opacity:.4;cursor:default}
+.linkbtn{border:0;background:none;color:var(--accent);font-weight:700;font-size:13px;cursor:pointer;padding:0}
+
+.result{display:grid;gap:14px}
+.summary{border-left:4px solid var(--hek);padding:2px 0 2px 12px;display:grid;gap:2px}
+.summary strong{font-size:17px}
+.summary span{color:var(--muted);font-size:13px}
+.dir{border:1px solid var(--line);border-radius:8px;padding:12px;display:grid;gap:8px;min-width:0}
+.dir h3{margin:0;font-size:14px;display:flex;justify-content:space-between;gap:8px}
+.dir h3 small{font-family:var(--f-mono);font-weight:400;color:var(--muted);font-size:12px;white-space:nowrap}
+.code{display:flex;gap:8px;align-items:stretch;min-width:0}
+.code code{flex:1;min-width:0;font:600 14px/1.3 var(--f-mono);background:var(--soft);border:1px solid var(--line);border-radius:6px;padding:8px 10px;overflow-wrap:anywhere;user-select:all}
+.check{font-size:13px;display:flex;gap:6px;align-items:baseline}
+.check.ok::before{content:"✓";color:var(--ok);font-weight:800}
+.check.bad::before{content:"!";color:var(--warn);font-weight:800}
+details{border-top:1px dashed var(--line);padding-top:6px}
+.result>*,.dir>*,.view>*,details{min-width:0}
+.view,.result,.dir,.step{grid-template-columns:minmax(0,1fr)}
+details.dir{display:block}
+pre.xml{max-width:100%}
+summary{cursor:pointer;font-size:13px;font-weight:700;color:var(--muted)}
+.tbl{overflow-x:auto;margin-top:6px}
+table{border-collapse:collapse;font:12px/1.3 var(--f-mono);font-variant-numeric:tabular-nums;width:100%}
+th,td{padding:4px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{font-family:var(--f-ui);font-weight:700;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04em}
+th:first-child,td:first-child{text-align:left}
+pre.xml{font:11.5px/1.45 var(--f-mono);background:var(--soft);border:1px solid var(--line);border-radius:6px;padding:10px;overflow:auto;max-height:340px;margin:6px 0 0}
+.note{font-size:12px;color:var(--muted);margin:4px 0 0}
+
+.list{display:grid;gap:8px}
+.item{border:1px solid var(--line);border-radius:8px;padding:10px 12px;display:grid;gap:3px;cursor:pointer;background:var(--panel);text-align:left}
+.item:hover{border-color:var(--muted)}
+.item strong{font-size:15px}
+.item span{font-size:13px;color:var(--muted)}
+.tag{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;border:1px solid var(--line);border-radius:4px;padding:0 5px;margin-left:6px;color:var(--muted);vertical-align:2px}
+.empty{color:var(--muted);font-size:14px}
+.bits{display:flex;flex-wrap:wrap;gap:4px;font:12px var(--f-mono)}
+.bits span{background:var(--soft);border:1px solid var(--line);border-radius:4px;padding:1px 5px}
+.bits span.h{border-color:var(--accent)}
+.toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--fg);color:var(--panel);padding:8px 14px;border-radius:6px;font-size:14px;font-weight:600;z-index:2000;box-shadow:var(--shadow)}
+.maphint{position:absolute;z-index:900;left:12px;top:12px;max-width:calc(100% - 70px);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:13px;font-weight:600;box-shadow:var(--shadow);pointer-events:none}
+.maphint:empty{display:none}
+
+.leaflet-tile{position:absolute;left:0;top:0;visibility:hidden}.leaflet-tile-loaded{visibility:inherit}.leaflet-tile-container{position:absolute;left:0;top:0}.leaflet-tile-pane{z-index:200}.leaflet-container img.leaflet-tile{max-width:none!important;max-height:none!important;width:256px;height:256px}
+/* Leaflet 1.9.4 (ingekort, ingebouwd omdat externe stylesheets niet laden) */
+.leaflet-pane,.leaflet-marker-icon,.leaflet-pane>svg,.leaflet-pane>canvas,.leaflet-zoom-box,.leaflet-image-layer,.leaflet-layer{position:absolute;left:0;top:0}
+.leaflet-container{overflow:hidden;-webkit-tap-highlight-color:transparent;font-family:var(--f-ui);background:var(--soft);outline-offset:1px;height:100%}
+.leaflet-container img.leaflet-image-layer{max-width:none!important;max-height:none!important}
+.leaflet-marker-icon,.leaflet-image-layer,.leaflet-pane>svg path{-webkit-user-select:none;user-select:none}
+.leaflet-pane{z-index:400}.leaflet-overlay-pane{z-index:400}.leaflet-marker-pane{z-index:600}.leaflet-tooltip-pane{z-index:650}
+.leaflet-map-pane svg{z-index:200}
+.leaflet-zoom-animated{transform-origin:0 0}
+.leaflet-zoom-anim .leaflet-zoom-animated{transition:transform .25s cubic-bezier(0,0,.25,1)}
+.leaflet-zoom-anim .leaflet-zoom-hide{visibility:hidden}
+.leaflet-interactive{cursor:pointer}.leaflet-grab{cursor:crosshair}.leaflet-dragging .leaflet-grab{cursor:grabbing}
+.leaflet-pane>svg path{pointer-events:none}.leaflet-pane>svg path.leaflet-interactive{pointer-events:visiblePainted;pointer-events:auto}
+.leaflet-control{position:relative;z-index:800;pointer-events:auto;float:left;clear:both}
+.leaflet-top,.leaflet-bottom{position:absolute;z-index:1000;pointer-events:none}
+.leaflet-top{top:0}.leaflet-right{right:0}.leaflet-bottom{bottom:0}.leaflet-left{left:0}
+.leaflet-right .leaflet-control{float:right;margin-right:10px}.leaflet-top .leaflet-control{margin-top:10px}
+.leaflet-control-zoom{border:1px solid var(--line);border-radius:6px;overflow:hidden;box-shadow:var(--shadow)}
+.leaflet-control-zoom a{display:block;width:32px;height:32px;line-height:30px;text-align:center;text-decoration:none;background:var(--panel);color:var(--fg);font-size:18px;font-weight:700}
+.leaflet-control-zoom a+a{border-top:1px solid var(--line)}
+.leaflet-control-attribution{background:color-mix(in srgb,var(--panel) 85%,transparent);color:var(--muted);font-size:10px;padding:1px 6px;margin:0!important}
+.leaflet-control-attribution a{color:var(--muted)}
+.leaflet-tooltip{position:absolute;padding:3px 7px;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:5px;white-space:nowrap;pointer-events:none;box-shadow:var(--shadow);font-size:12px;font-weight:600}
+.map-bg{filter:var(--map-filter)}
+.lrp{display:grid;place-items:center;width:22px;height:22px;border-radius:4px;background:var(--fg);color:var(--panel);font:700 11px var(--f-mono);border:2px solid var(--panel);box-shadow:var(--shadow)}
+.lrp.r{background:var(--panel);color:var(--fg);border-color:var(--fg)}
+.arrow{width:22px;height:22px;display:grid;place-items:center}
+.arrow i{display:block;width:0;height:0;border-left:7px solid transparent;border-right:7px solid transparent;border-bottom:13px solid var(--fg);filter:drop-shadow(0 0 1.5px var(--panel)) drop-shadow(0 0 1.5px var(--panel)) drop-shadow(0 0 1px var(--panel))}
+.pin{width:14px;height:14px;border-radius:50%;background:var(--accent);border:3px solid var(--panel);box-shadow:var(--shadow)}
+@media (prefers-reduced-motion:reduce){.leaflet-zoom-anim .leaflet-zoom-animated{transition:none}}
+</style>
+</head>
+<body>
+
+<div class="app">
+  <div id="map"><div class="maphint" id="maphint"></div></div>
+  <div class="panel">
+    <header class="top">
+      <h1>Werken in mijn straat</h1>
+      <div class="sub">Aarschot · demo: elke melding krijgt een OpenLR-code en een DATEX II-record</div>
+    </header>
+    <nav class="tabs" role="tablist">
+      <button role="tab" id="t-melden" aria-selected="true" data-v="melden">Melden</button>
+      <button role="tab" id="t-lijst" aria-selected="false" data-v="lijst">Meldingen<span class="n" id="nmeld">0</span></button>
+      <button role="tab" id="t-code" aria-selected="false" data-v="code">Code ontleden</button>
+    </nav>
+
+    <!-- MELDEN -->
+    <section class="view" id="v-melden">
+      <div id="form" style="display:grid;gap:18px">
+        <div class="step" id="s1">
+          <h2><span class="nr">1</span>Welke straat?</h2>
+          <input type="text" id="q" list="straten" placeholder="Typ een straatnaam, of klik op de kaart" autocomplete="off">
+          <datalist id="straten"></datalist>
+          <div class="chip" id="straatchip" hidden><span id="straatnaam"></span><small id="straatlen"></small></div>
+        </div>
+        <div class="step off" id="s2">
+          <h2><span class="nr">2</span>Welk stuk?</h2>
+          <div class="seg">
+            <label><input type="radio" name="stuk" id="stuk-heel" value="heel" checked> Hele straat</label>
+            <label><input type="radio" name="stuk" id="stuk-deel" value="deel"> Een deel van de straat</label>
+          </div>
+          <p class="hint" id="stukhint"></p>
+        </div>
+        <div class="step off" id="s3">
+          <h2><span class="nr">3</span>Welke rijrichting?</h2>
+          <div class="seg" id="richtingen"></div>
+          <p class="hint" id="richthint"></p>
+        </div>
+        <div class="step off" id="s4">
+          <h2><span class="nr">4</span>Wat gebeurt er?</h2>
+          <div class="row">
+            <label>Soort werken
+              <select id="soort">
+                <option value="riolering">Rioleringswerken</option>
+                <option value="nuts">Nutswerken (water, gas, elektriciteit, telecom)</option>
+                <option value="asfalt">Nieuw wegdek of asfalt</option>
+                <option value="voetpad">Herstel voetpad of fietspad</option>
+                <option value="snoei">Snoeiwerken</option>
+                <option value="bouw">Bouwwerf, container of verhuislift</option>
+              </select>
+            </label>
+            <label>Hinder
+              <select id="hinder">
+                <option value="dicht">Straat afgesloten</option>
+                <option value="versmald">Doorgang versmald, beurtelings</option>
+                <option value="parkeren">Enkel parkeerverbod of voetpad</option>
+              </select>
+            </label>
+          </div>
+          <div class="row">
+            <label>Vanaf <input type="date" id="van"></label>
+            <label>Tot en met <input type="date" id="tot"></label>
+          </div>
+          <label class="field">Opmerking (niet verplicht)
+            <textarea id="opm" placeholder="Bijvoorbeeld: werfbord vermeldt aannemer, omleiding via ..."></textarea>
+          </label>
+        </div>
+        <button class="btn primary" id="verstuur" disabled>Melding versturen</button>
+      </div>
+      <div class="result" id="result" hidden></div>
+    </section>
+
+    <!-- LIJST -->
+    <section class="view" id="v-lijst" hidden>
+      <p class="hint">Meldingen blijven in deze browser bewaard. Klik een melding om ze op de kaart te tonen.</p>
+      <div class="list" id="lijst"></div>
+    </section>
+
+    <!-- CODE ONTLEDEN -->
+    <section class="view" id="v-code" hidden>
+      <div class="step">
+        <h2>OpenLR-code (binair, base64)</h2>
+        <textarea id="codein" spellcheck="false" style="font-family:var(--f-mono);min-height:56px"></textarea>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="ontleed">Ontleed en leg op de kaart</button></div>
+        <p class="hint">Plak een code uit deze app of uit een andere bron. De decoder zoekt per LRP passende wegen in het Aarschotse demonet en verbindt ze met het kortste pad.</p>
+      </div>
+      <div id="codeout" class="result"></div>
+    </section>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script src="net.js"></script>
+<script src="openlr.js"></script>
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const g = OLR.Graph(NET);
+const FRCN = ['snelweg', 'primaire weg I', 'primaire weg II', 'secundaire weg', 'lokale weg I', 'lokale weg II', 'woonstraat', 'erf / voetgangers'];
+const SOORT = {
+  riolering: { nl: 'Rioleringswerken', rec: 'MaintenanceWorks', type: 'roadworks' },
+  nuts: { nl: 'Nutswerken', rec: 'MaintenanceWorks', type: 'installationWork' },
+  asfalt: { nl: 'Nieuw wegdek', rec: 'MaintenanceWorks', type: 'resurfacingWork' },
+  voetpad: { nl: 'Herstel voetpad of fietspad', rec: 'MaintenanceWorks', type: 'repairWork' },
+  snoei: { nl: 'Snoeiwerken', rec: 'MaintenanceWorks', type: 'treeAndVegetationCuttingWork' },
+  bouw: { nl: 'Bouwwerf of container', rec: 'ConstructionWorks', type: 'constructionWork' },
+};
+const HINDER = {
+  dicht: { nl: 'straat afgesloten', dx: 'roadBlocked' },
+  versmald: { nl: 'doorgang versmald', dx: 'roadPartiallyObstructed' },
+  parkeren: { nl: 'enkel parkeerverbod of voetpad', dx: null },
+};
+const fmtM = m => m >= 1000 ? (m / 1000).toFixed(2).replace('.', ',') + ' km' : Math.round(m) + ' m';
+const fmtD = s => s ? new Date(s + 'T12:00').toLocaleDateString('nl-BE', { day: 'numeric', month: 'short' }) : '?';
+const iso = d => d.toISOString().slice(0, 10);
+const toast = t => { const el = document.createElement('div'); el.className = 'toast'; el.textContent = t; document.body.append(el); setTimeout(() => el.remove(), 1800); };
+async function copy(text, label) {
+  try { await navigator.clipboard.writeText(text); toast(label + ' gekopieerd'); }
+  catch { toast('Kopiëren lukt hier niet: selecteer de tekst'); }
+}
+
+// ---------------- kaart ----------------
+const [S, W, N, E] = NET.bounds;
+const map = L.map('map', { zoomSnap: 0.25, minZoom: 13.5, maxZoom: 19, maxBounds: [[S - 0.02, W - 0.03], [N + 0.02, E + 0.03]], maxBoundsViscosity: 0.8, attributionControl: true, zoomControl: false });
+L.control.zoom({ position: 'topright' }).addTo(map);
+map.attributionControl.setPrefix(false).addAttribution('Ondergrond GRB © Digitaal Vlaanderen · wegennet © OpenStreetMap-bijdragers');
+L.tileLayer('https://geo.api.vlaanderen.be/GRB/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=grb_bsk_grijs&STYLE=&FORMAT=image/png&TILEMATRIXSET=GoogleMapsVL&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}', { maxZoom: 19, className: 'map-bg' }).addTo(map);
+map.fitBounds([[50.978, 4.825], [50.992, 4.849]], { animate: false });
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const lay = { meld: L.layerGroup().addTo(map), straat: L.layerGroup().addTo(map), werk: L.layerGroup().addTo(map), lrp: L.layerGroup().addTo(map), pins: L.layerGroup().addTo(map) };
+const hint = t => { $('#maphint').textContent = t || ''; };
+
+function hek(ll, group) {          // rood-wit werfhek als lijnstijl
+  L.polyline(ll, { color: css('--panel'), weight: 11, opacity: 1, lineCap: 'butt', interactive: false }).addTo(group);
+  L.polyline(ll, { color: css('--hek'), weight: 7, dashArray: '9 7', lineCap: 'butt', interactive: false }).addTo(group);
+}
+function pijl(ll, at, group) {     // richtingspijl op fractie 'at' van een lijn
+  const L0 = OLR.polyLen(ll); const p = OLR.pointAlong(ll, L0 * at), q = OLR.pointAlong(ll, Math.min(L0, L0 * at + 8));
+  const b = OLR.bearing(p, q);
+  L.marker(p, { interactive: false, icon: L.divIcon({ className: '', iconSize: [22, 22], html: `<div class="arrow" style="transform:rotate(${b}deg)"><i></i></div>` }) }).addTo(group);
+}
+
+// ---------------- straten ----------------
+const byName = new Map();
+NET.edges.forEach((e, i) => { if (e[5]) { if (!byName.has(e[5])) byName.set(e[5], []); byName.get(e[5]).push(i); } });
+$('#straten').innerHTML = [...byName.keys()].map(k => NET.names[k]).sort((a, b) => a.localeCompare(b, 'nl')).map(n => `<option value="${esc(n)}">`).join('');
+
+function component(nameIdx, seed) {     // samenhangend stuk van een straat rond tak 'seed'
+  const edges = byName.get(nameIdx), at = new Map();
+  edges.forEach(i => { for (const v of [NET.edges[i][0], NET.edges[i][1]]) { if (!at.has(v)) at.set(v, []); at.get(v).push(i); } });
+  const comps = [], seen = new Set();
+  for (const s of edges) {
+    if (seen.has(s)) continue;
+    const c = [], st = [s]; seen.add(s);
+    while (st.length) { const i = st.pop(); c.push(i); for (const v of [NET.edges[i][0], NET.edges[i][1]]) for (const j of at.get(v)) if (!seen.has(j)) { seen.add(j); st.push(j); } }
+    comps.push(c);
+  }
+  if (seed != null) return comps.find(c => c.includes(seed));
+  const len = c => c.reduce((s, i) => s + g.len[i], 0);
+  return comps.sort((a, b) => len(b) - len(a))[0];
+}
+function nearestEdge(ll, only, max = 45) {
+  let best = null;
+  (only || NET.edges.map((_, i) => i)).forEach(i => {
+    if (!only && !NET.edges[i][5]) return;
+    const pr = OLR.project(g.geom[i], ll);
+    if (pr.off < max && (!best || pr.off < best.off)) best = { e: i, d: pr.d, off: pr.off, p: pr.p };
+  });
+  return best;
+}
+// kortste paden binnen de straat (alle paren); geeft {u, v, len, edges}
+function streetPaths(set) {
+  const nodes = [...new Set(set.flatMap(i => [NET.edges[i][0], NET.edges[i][1]]))];
+  const filt = de => set.includes(de >> 1);
+  const res = [];
+  for (const u of nodes) for (const v of nodes) if (u !== v) {
+    const sp = OLR.shortest(g, u, v, filt); if (sp) res.push({ u, v, len: sp.len, edges: sp.edges });
+  }
+  return res;
+}
+function dirLabel(node, set) {           // 'richting <zijstraat>' aan een eindknoop
+  const names = [...g.out[node], ...g.inc[node]].map(de => NET.edges[de >> 1]).filter(e => !set.includes(NET.edges.indexOf(e)) && e[5] && e[5] !== NET.edges[set[0]][5]).map(e => NET.names[e[5]]);
+  if (names.length) return 'richting ' + names[0];
+  return null;
+}
+function compass(a, b) { return ['noord', 'noordoost', 'oost', 'zuidoost', 'zuid', 'zuidwest', 'west', 'noordwest'][Math.round(OLR.bearing(a, b) / 45) % 8]; }
+
+// ---------------- toestand ----------------
+const st = { straat: null, set: null, stuk: 'heel', pts: [], dirs: [], keuze: 'beide' };
+
+function kiesStraat(nameIdx, seed) {
+  st.straat = nameIdx; st.set = component(nameIdx, seed); st.pts = []; lay.pins.clearLayers();
+  const len = st.set.reduce((s, i) => s + g.len[i], 0);
+  $('#q').value = NET.names[nameIdx];
+  $('#straatnaam').textContent = NET.names[nameIdx]; $('#straatlen').textContent = fmtM(len) + ' · ' + FRCN[NET.edges[st.set[0]][3]];
+  $('#straatchip').hidden = false;
+  lay.straat.clearLayers();
+  st.set.forEach(i => L.polyline(g.geom[i], { color: css('--accent'), weight: 5, opacity: .55, interactive: false }).addTo(lay.straat));
+  map.fitBounds(L.latLngBounds(st.set.flatMap(i => g.geom[i])), { padding: [40, 40], maxZoom: 17.5 });
+  herbereken();
+}
+
+function herbereken() {
+  lay.werk.clearLayers(); lay.lrp.clearLayers(); st.dirs = [];
+  const has = st.straat != null;
+  ['#s2', '#s3', '#s4'].forEach(s => $(s).classList.toggle('off', !has));
+  $('#s1').classList.toggle('done', has);
+  if (!has) { $('#verstuur').disabled = true; hint('Klik op een straat, of zoek ze hiernaast'); return; }
+  const set = st.set;
+  if (st.stuk === 'heel') {
+    const all = streetPaths(set);
+    if (!all.length) return;
+    const P = all.reduce((a, b) => (b.len > a.len ? b : a));
+    const A = NET.nodes[P.u], B = NET.nodes[P.v];
+    const terug = all.filter(x => x.edges.every(de => !P.edges.includes(de)))
+      .map(x => ({ x, s: x.len - 2 * (OLR.dist(NET.nodes[x.u], B) + OLR.dist(NET.nodes[x.v], A)) }))
+      .filter(o => o.s > P.len * 0.5).sort((a, b) => b.s - a.s)[0];
+    st.dirs = [{ path: P.edges, pos: 0, neg: 0, to: P.v, from: P.u }];
+    if (terug) st.dirs.push({ path: terug.x.edges, pos: 0, neg: 0, to: terug.x.v, from: terug.x.u });
+    $('#stukhint').innerHTML = 'Van kruispunt tot kruispunt over de hele straat (<b>' + fmtM(P.len) + '</b>).';
+    hint('');
+  } else {
+    if (st.pts.length < 2) {
+      $('#stukhint').innerHTML = st.pts.length ? 'Klik nu op de kaart waar de werken <b>eindigen</b>.' : 'Klik op de kaart waar de werken <b>beginnen</b>.';
+      hint(st.pts.length ? 'Klik het einde van de werken' : 'Klik het begin van de werken');
+      ['#s3', '#s4'].forEach(s => $(s).classList.add('off')); $('#verstuur').disabled = true; $('#s2').classList.remove('done');
+      return;
+    }
+    const [a, b] = st.pts;
+    const f = pathBetween(a, b), r = pathBetween(b, a);
+    if (f) st.dirs.push(Object.assign(f, { to: null }));
+    if (r) st.dirs.push(Object.assign(r, { to: null }));
+    $('#stukhint').innerHTML = 'Gekozen stuk: <b>' + fmtM((f || r).len) + '</b>. <button class="linkbtn" id="opnieuw">Opnieuw aanduiden</button>';
+    $('#opnieuw').onclick = () => { st.pts = []; lay.pins.clearLayers(); herbereken(); };
+    hint('');
+  }
+  $('#s2').classList.add('done');
+  // labels per richting
+  st.dirs.forEach((d, k) => {
+    d.geom = OLR.locGeom(g, d.path, d.pos, d.neg);
+    const end = d.geom[d.geom.length - 1], start = d.geom[0];
+    d.sl = d.to != null ? dirLabel(d.to, set) : null;
+    d.label = d.sl || 'richting ' + compass(start, end);
+    d.len = OLR.polyLen(d.geom);
+  });
+  // gemengd (zijstraat + windrichting) of dubbel: dan voor beide de windrichting
+  if (st.dirs.some(d => !d.sl) || (st.dirs.length === 2 && st.dirs[0].label === st.dirs[1].label)) st.dirs.forEach(d => d.label = 'richting ' + compass(d.geom[0], d.geom[d.geom.length - 1]));
+  // richting-keuze
+  const one = st.dirs.length === 1;
+  if (one) st.keuze = '0';
+  else if (!['beide', '0', '1'].includes(st.keuze)) st.keuze = 'beide';
+  $('#richtingen').innerHTML = (one ? '' : `<label><input type="radio" name="richting" value="beide" ${st.keuze === 'beide' ? 'checked' : ''}> Beide rijrichtingen</label>`) +
+    st.dirs.map((d, k) => `<label><input type="radio" name="richting" value="${k}" ${st.keuze === String(k) ? 'checked' : ''}> Enkel ${esc(d.label)}</label>`).join('');
+  $('#richthint').textContent = one ? 'Eenrichtingsstraat: er is maar één rijrichting.' : 'OpenLR beschrijft één rijrichting per code. Bij beide richtingen krijgt de melding twee codes.';
+  document.querySelectorAll('input[name=richting]').forEach(el => el.onchange = () => { st.keuze = el.value; teken(); });
+  $('#s3').classList.add('done');
+  $('#verstuur').disabled = false;
+  teken();
+}
+
+function gekozen() { return st.keuze === 'beide' ? st.dirs : [st.dirs[+st.keuze]]; }
+function teken() {
+  lay.werk.clearLayers(); lay.lrp.clearLayers();
+  const ds = gekozen();
+  ds.forEach((d, k) => { hek(d.geom, lay.werk); });
+  ds.forEach((d, k) => pijl(d.geom, ds.length === 2 ? (k ? 0.68 : 0.32) : 0.5, lay.werk));
+}
+
+// pad van projectiepunt A naar B (gericht), eerst binnen de straat, anders over het hele net
+function pathBetween(A, B) {
+  const cands = P => { const e = NET.edges[P.e], Lg = g.len[P.e], c = [{ de: 2 * P.e, pos: P.d }]; if (e[2] === 0) c.push({ de: 2 * P.e + 1, pos: Lg - P.d }); return c; };
+  // enkel binnen de straat: een rijrichting die de straat niet toelaat (eenrichting) bestaat niet
+  for (const filt of [de => st.set.includes(de >> 1)]) {
+    let best = null;
+    for (const a of cands(A)) for (const b of cands(B)) {
+      let c;
+      if (a.de === b.de) { if (b.pos - a.pos > 2) c = { path: [a.de], pos: a.pos, neg: g.dlen(a.de) - b.pos, len: b.pos - a.pos }; }
+      else {
+        const sp = OLR.shortest(g, g.to(a.de), g.from(b.de), filt);
+        if (!sp) continue;
+        const path = [a.de, ...sp.edges, b.de];
+        if (new Set(path.map(x => x >> 1)).size !== path.length) continue;
+        c = { path, pos: a.pos, neg: g.dlen(b.de) - b.pos, len: g.dlen(a.de) - a.pos + sp.len + b.pos };
+      }
+      if (c && (!best || c.len < best.len)) best = c;
+    }
+    if (best) { if (best.pos < 1) best.pos = 0; if (best.neg < 1) best.neg = 0; return best; }
+  }
+  return null;
+}
+
+// ---------------- invoer ----------------
+$('#q').addEventListener('change', () => {
+  const v = $('#q').value.trim().toLowerCase();
+  const k = [...byName.keys()].find(k => NET.names[k].toLowerCase() === v);
+  if (k != null) kiesStraat(k, null);
+});
+document.querySelectorAll('input[name=stuk]').forEach(el => el.onchange = () => { st.stuk = el.value; st.pts = []; lay.pins.clearLayers(); herbereken(); });
+map.on('click', ev => {
+  const ll = [ev.latlng.lat, ev.latlng.lng];
+  if (!$('#v-melden').hidden && $('#result').hidden) {
+    if (st.straat != null && st.stuk === 'deel') {
+      const p = nearestEdge(ll, st.set, 60);
+      if (!p) { toast('Klik dichter bij ' + NET.names[st.straat]); return; }
+      if (st.pts.length >= 2) { st.pts = []; lay.pins.clearLayers(); }
+      st.pts.push(p);
+      L.marker(p.p, { interactive: false, icon: L.divIcon({ className: '', iconSize: [14, 14], html: '<div class="pin"></div>' }) }).addTo(lay.pins);
+      herbereken(); return;
+    }
+    const p = nearestEdge(ll);
+    if (p) kiesStraat(NET.edges[p.e][5], p.e); else toast('Geen straat met een naam in de buurt');
+  }
+});
+const vandaag = new Date();
+$('#van').value = iso(new Date(+vandaag + 7 * 864e5));
+$('#tot').value = iso(new Date(+vandaag + 18 * 864e5));
+
+// ---------------- melding maken ----------------
+function maakMelding(form, dirs, opts = {}) {
+  const now = new Date().toISOString();
+  const id = 'WM-' + Date.now().toString(36).toUpperCase();
+  const m = Object.assign({ id, created: now }, form, { straat: NET.names[form.straat] });
+  m.dirs = dirs.map(d => {
+    const loc = OLR.encode(g, d.path, d.pos, d.neg);
+    const back = OLR.decode(g, OLR.fromBinary(OLR.unb64(loc.base64)));
+    const zelfde = back.ok && back.path.join() === d.path.join();
+    return { label: d.label, len: d.len, b64: loc.base64, bytes: loc.binary.length, lrps: loc.lrps, pos: d.pos, neg: d.neg,
+      geom: d.geom.map(p => [+p[0].toFixed(6), +p[1].toFixed(6)]),
+      check: back.ok ? (zelfde ? { ok: true, t: `Terug op het net gelegd: zelfde traject, offsets op ${Math.max(Math.abs(back.posOff - d.pos), Math.abs(back.negOff - d.neg)).toFixed(1).replace('.', ',')} m na.` } : { ok: false, t: 'Terug op het net gelegd, maar via een ander traject.' }) : { ok: false, t: 'Terugvertalen mislukt: ' + back.reden } };
+  });
+  return Object.assign(m, opts);
+}
+$('#verstuur').onclick = () => {
+  const form = { straat: st.straat, soort: $('#soort').value, hinder: $('#hinder').value, van: $('#van').value, tot: $('#tot').value, opm: $('#opm').value.trim() };
+  if (form.tot < form.van) { toast('De einddatum ligt vóór de begindatum'); return; }
+  const m = maakMelding(form, gekozen());
+  const all = laad(); all.unshift(m); bewaar(all);
+  toonResultaat(m, $('#result'), true);
+  $('#form').hidden = true; $('#result').hidden = false;
+  $('.panel').scrollTop = 0;
+  tekenMeldingen();
+};
+
+function lrpTabel(d) {
+  const rows = d.lrps.map((p, i) => `<tr><td>${i + 1}</td><td>${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}</td><td>${p.frc}</td><td>${OLR.FOW_NAAM[p.fow]}</td><td>${Math.round(p.bear)}°</td><td>${p.lfrcnp ?? '–'}</td><td>${p.dnp != null ? Math.round(p.dnp) + ' m' : '–'}</td></tr>`).join('');
+  return `<div class="tbl"><table><thead><tr><th>LRP</th><th>coördinaat</th><th>FRC</th><th>FOW</th><th>bearing</th><th>LFRCNP</th><th>DNP</th></tr></thead><tbody>${rows}</tbody></table></div>
+  <p class="note">Positieve offset ${fmtM(d.pos)}, negatieve offset ${fmtM(d.neg)}. Bearing en DNP gaan in stappen van 11,25° en 58,6 m in de code.</p>`;
+}
+function toonResultaat(m, box, nieuw) {
+  const s = SOORT[m.soort], h = HINDER[m.hinder];
+  box.innerHTML = `
+    <div class="summary"><strong>${esc(s.nl)} in ${esc(m.straat)}</strong>
+      <span>${fmtD(m.van)} tot ${fmtD(m.tot)} · ${esc(h.nl)} · ${m.dirs.length === 2 ? 'beide rijrichtingen' : esc(m.dirs[0].label)} · ${esc(m.id)}${m.voorbeeld ? ' · voorbeeld' : ''}</span></div>
+    ${m.opm ? `<p class="hint">“${esc(m.opm)}”</p>` : ''}
+    ${m.dirs.map((d, k) => `
+      <div class="dir">
+        <h3>${m.dirs.length === 2 ? (k ? 'Terugrichting' : 'Heenrichting') + ', ' : ''}${esc(d.label)} <small>${fmtM(d.len)}</small></h3>
+        <div class="code"><code>${d.b64}</code><button class="btn" data-copy="${d.b64}">Kopieer</button></div>
+        <div class="check ${d.check.ok ? 'ok' : 'bad'}">${esc(d.check.t)}</div>
+        <div class="note">${d.bytes} bytes · ${d.lrps.length} location reference points</div>
+        <details><summary>Wat zit er in deze code?</summary>${lrpTabel(d)}</details>
+      </div>`).join('')}
+    <details class="dir"><summary>DATEX II-situatierecord (XML)</summary>
+      <pre class="xml" id="xml-${m.id}">${esc(datex(m))}</pre>
+      <div style="display:flex;gap:8px;margin-top:8px"><button class="btn" data-copyxml="${m.id}">Kopieer XML</button></div>
+      <p class="note">Opgebouwd volgens DATEX II v3 (SituationPublication, locatie als OpenLR), niet gevalideerd tegen de officiële XSD.</p>
+    </details>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      ${nieuw ? '<button class="btn" id="nieuw">Nieuwe melding</button>' : ''}
+      <button class="btn" data-ontleed="${m.dirs[0].b64}">Ontleed de code</button>
+    </div>`;
+  box.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => copy(b.dataset.copy, 'Code'));
+  box.querySelectorAll('[data-copyxml]').forEach(b => b.onclick = () => copy(datex(m), 'XML'));
+  box.querySelectorAll('[data-ontleed]').forEach(b => b.onclick = () => { $('#codein').value = b.dataset.ontleed; tab('code'); ontleed(); });
+  if (nieuw) $('#nieuw').onclick = () => { $('#result').hidden = true; $('#form').hidden = false; st.straat = null; st.pts = []; $('#q').value = ''; $('#opm').value = ''; $('#straatchip').hidden = true; lay.straat.clearLayers(); lay.pins.clearLayers(); herbereken(); };
+  // kaart
+  lay.werk.clearLayers(); lay.lrp.clearLayers();
+  m.dirs.forEach((d, k) => { hek(d.geom, lay.werk); pijl(d.geom, m.dirs.length === 2 ? (k ? .68 : .32) : .5, lay.werk); });
+  m.dirs.forEach((d, k) => d.lrps.forEach((p, i) => L.marker([p.lat, p.lon], { icon: L.divIcon({ className: '', iconSize: [22, 22], html: `<div class="lrp ${k ? 'r' : ''}">${i + 1}</div>` }) })
+    .bindTooltip(`${esc(d.label)} · LRP ${i + 1}: FRC ${p.frc}, ${OLR.FOW_NAAM[p.fow]}, ${Math.round(p.bear)}°`).addTo(lay.lrp)));
+  map.fitBounds(L.latLngBounds(m.dirs.flatMap(d => d.geom)), { padding: [50, 50], maxZoom: 17.5 });
+}
+
+// ---------------- DATEX II v3 ----------------
+function datex(m) {
+  const s = SOORT[m.soort], h = HINDER[m.hinder], t = m.created.replace(/\.\d+Z$/, 'Z');
+  const FRC = f => 'FRC' + f;
+  const pt = (p, last) => `
+            <loc:openlr${last ? 'Last' : ''}LocationReferencePoint>
+              <loc:openlrCoordinates><loc:latitude>${p.lat.toFixed(6)}</loc:latitude><loc:longitude>${p.lon.toFixed(6)}</loc:longitude></loc:openlrCoordinates>
+              <loc:openlrLineAttributes>
+                <loc:openlrFunctionalRoadClass>${FRC(p.frc)}</loc:openlrFunctionalRoadClass>
+                <loc:openlrFormOfWay>${OLR.FOW_NAAM[p.fow]}</loc:openlrFormOfWay>
+                <loc:openlrBearing>${Math.round(p.bear) % 360}</loc:openlrBearing>
+              </loc:openlrLineAttributes>${last ? '' : `
+              <loc:openlrPathAttributes>
+                <loc:openlrLowestFRCToNextLRPoint>${FRC(p.lfrcnp)}</loc:openlrLowestFRCToNextLRPoint>
+                <loc:openlrDistanceToNextLRPoint>${Math.round(p.dnp)}</loc:openlrDistanceToNextLRPoint>
+              </loc:openlrPathAttributes>`}
+            </loc:openlr${last ? 'Last' : ''}LocationReferencePoint>`;
+  const richting = (d, tag) => `
+          <loc:${tag}>${d.lrps.map((p, i) => pt(p, i === d.lrps.length - 1)).join('')}${d.pos || d.neg ? `
+            <loc:openlrOffsets>${d.pos ? `<loc:openlrPositiveOffset>${Math.round(d.pos)}</loc:openlrPositiveOffset>` : ''}${d.neg ? `<loc:openlrNegativeOffset>${Math.round(d.neg)}</loc:openlrNegativeOffset>` : ''}</loc:openlrOffsets>` : ''}
+          </loc:${tag}>`;
+  const omschr = `${s.nl} in ${m.straat} (${HINDER[m.hinder].nl})${m.opm ? '. ' + m.opm : ''}`;
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<d2:payload xmlns:d2="http://datex2.eu/schema/3/d2Payload" xmlns:com="http://datex2.eu/schema/3/common"
+    xmlns:sit="http://datex2.eu/schema/3/situation" xmlns:loc="http://datex2.eu/schema/3/locationReferencing"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:type="sit:SituationPublication" lang="nl" modelBaseVersion="3">
+  <com:publicationTime>${t}</com:publicationTime>
+  <com:publicationCreator><com:country>BE</com:country><com:nationalIdentifier>DEMO-WERKMELDING</com:nationalIdentifier></com:publicationCreator>
+  <sit:situation id="${m.id}">
+    <sit:headerInformation><com:confidentiality>noRestriction</com:confidentiality><com:informationStatus>${m.voorbeeld ? 'test' : 'real'}</com:informationStatus></sit:headerInformation>
+    <sit:situationRecord xsi:type="sit:${s.rec}" id="${m.id}-1" version="1">
+      <sit:situationRecordCreationTime>${t}</sit:situationRecordCreationTime>
+      <sit:situationRecordVersionTime>${t}</sit:situationRecordVersionTime>
+      <sit:probabilityOfOccurrence>certain</sit:probabilityOfOccurrence>
+      <sit:validity>
+        <com:validityStatus>definedByValidityTimeSpec</com:validityStatus>
+        <com:validityTimeSpecification>
+          <com:overallStartTime>${m.van}T07:00:00+01:00</com:overallStartTime>
+          <com:overallEndTime>${m.tot}T18:00:00+01:00</com:overallEndTime>
+        </com:validityTimeSpecification>
+      </sit:validity>${h.dx ? `
+      <sit:impact><sit:trafficConstrictionType>${h.dx}</sit:trafficConstrictionType></sit:impact>` : ''}
+      <sit:generalPublicComment><sit:comment><com:values><com:value lang="nl">${esc(omschr)}</com:value></com:values></sit:comment></sit:generalPublicComment>
+      <sit:locationReference xsi:type="loc:SingleRoadLinearLocation">
+        <loc:openlrLinear>${richting(m.dirs[0], 'firstDirection')}${m.dirs[1] ? richting(m.dirs[1], 'oppositeDirection') : ''}
+        </loc:openlrLinear>
+      </sit:locationReference>
+      <sit:${s.rec === 'ConstructionWorks' ? 'constructionWorkType' : 'roadMaintenanceType'}>${s.type}</sit:${s.rec === 'ConstructionWorks' ? 'constructionWorkType' : 'roadMaintenanceType'}>
+    </sit:situationRecord>
+  </sit:situation>
+</d2:payload>`;
+}
+
+// ---------------- meldingen (lokaal) ----------------
+const KEY = 'openlr-werkmelding-v1';
+function laad() { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { return []; } }
+function bewaar(a) { try { localStorage.setItem(KEY, JSON.stringify(a.slice(0, 50))); } catch { } }
+let VOORBEELD = null;
+function maakVoorbeeld() {
+  const k = NET.names.indexOf('Pastoor Dergentlaan'); if (k < 0) return null;
+  const save = { ...st };
+  st.straat = k; st.set = component(k, null); st.stuk = 'heel';
+  const all = streetPaths(st.set); const P = all.reduce((a, b) => (b.len > a.len ? b : a));
+  const geom = OLR.locGeom(g, P.edges, 0, 0);
+  const d = { path: P.edges, pos: 0, neg: 0, geom, len: OLR.polyLen(geom), label: dirLabel(P.v, st.set) || 'richting ' + compass(geom[0], geom[geom.length - 1]) };
+  const dirs = [d];
+  const terug = all.filter(x => x.edges.every(de => !P.edges.includes(de))).sort((a, b) => b.len - a.len)[0];
+  if (terug) { const gg = OLR.locGeom(g, terug.edges, 0, 0); dirs.push({ path: terug.edges, pos: 0, neg: 0, geom: gg, len: OLR.polyLen(gg), label: dirLabel(terug.v, st.set) || 'richting ' + compass(gg[0], gg[gg.length - 1]) }); }
+  Object.assign(st, save, { straat: null, set: null });
+  return maakMelding({ straat: k, soort: 'riolering', hinder: 'dicht', van: '2026-12-07', tot: '2026-12-18', opm: 'Werfbord aan de kant van de Statiestraat.' }, dirs, { id: 'WM-VOORBEELD', voorbeeld: true });
+}
+function tekenMeldingen() {
+  const all = laad(); const lijst = VOORBEELD ? [...all, VOORBEELD] : all;
+  $('#nmeld').textContent = lijst.length;
+  lay.meld.clearLayers();
+  lijst.forEach(m => m.dirs.forEach(d => L.polyline(d.geom, { color: css('--hek'), weight: 4, opacity: .5, dashArray: '6 5', interactive: false }).addTo(lay.meld)));
+  $('#lijst').innerHTML = lijst.length ? lijst.map((m, i) => `<button class="item" data-i="${i}"><strong>${esc(SOORT[m.soort].nl)} · ${esc(m.straat)}${m.voorbeeld ? '<span class="tag">voorbeeld</span>' : ''}</strong>
+      <span>${fmtD(m.van)} tot ${fmtD(m.tot)} · ${esc(HINDER[m.hinder].nl)} · ${m.dirs.length} code${m.dirs.length > 1 ? 's' : ''}</span></button>`).join('')
+    : '<p class="empty">Nog geen meldingen. Maak er een in het tabblad Melden.</p>';
+  $('#lijst').querySelectorAll('.item').forEach(b => b.onclick = () => {
+    const m = lijst[+b.dataset.i];
+    let box = $('#lijstdetail'); if (!box) { box = document.createElement('div'); box.id = 'lijstdetail'; box.className = 'result'; $('#v-lijst').append(box); }
+    toonResultaat(m, box, false); box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+}
+
+// ---------------- code ontleden ----------------
+function ontleed() {
+  const out = $('#codeout'); lay.werk.clearLayers(); lay.lrp.clearLayers();
+  let bytes, ref;
+  try { bytes = OLR.unb64($('#codein').value.replace(/\s+/g, '')); ref = OLR.fromBinary(bytes); }
+  catch (e) { out.innerHTML = `<div class="check bad">${esc(e.message && !/atob|base64|character/i.test(e.message) ? e.message : 'Dit is geen geldige base64-code.')}</div>`; return; }
+  const hex = bytes.map(b => b.toString(16).padStart(2, '0'));
+  const d = { lrps: ref.lrps, pos: ref.posOff, neg: ref.negOff };
+  const dec = OLR.decode(g, ref);
+  let html = `<div class="dir"><h3>Header <small>${bytes.length} bytes</small></h3>
+    <div class="bits">${hex.map((h, i) => `<span class="${i ? '' : 'h'}">${h}</span>`).join('')}</div>
+    <p class="note">0x${hex[0]}: lijnlocatie met attributen, binaire versie 3. Daarna ${ref.lrps.length} LRP's${ref.posBucket != null ? ', positieve offset' : ''}${ref.negBucket != null ? ', negatieve offset' : ''}.</p>
+    <details open><summary>Location reference points</summary>${lrpTabel(d).replace(/Positieve offset [^<]*\./, `Offsets (grof, uit DNP): + ${fmtM(ref.posOff)}, − ${fmtM(ref.negOff)}.`)}</details></div>`;
+  if (dec.ok) {
+    const geom = OLR.locGeom(g, dec.path, dec.posOff, dec.negOff);
+    const names = [...new Set(dec.path.map(de => g.name(de)).filter(Boolean))];
+    html += `<div class="check ok">Gevonden op het demonet: ${fmtM(OLR.polyLen(geom))} via ${esc(names.join(', ') || 'naamloze weg')}.</div>`;
+    hek(geom, lay.werk); pijl(geom, .5, lay.werk);
+    map.fitBounds(L.latLngBounds(geom), { padding: [50, 50], maxZoom: 17.5 });
+  } else html += `<div class="check bad">${esc(dec.reden)} Ligt de code buiten Aarschot, dan kan ze hier niet op het net passen.</div>`;
+  ref.lrps.forEach((p, i) => L.marker([p.lat, p.lon], { icon: L.divIcon({ className: '', iconSize: [22, 22], html: `<div class="lrp">${i + 1}</div>` }) }).addTo(lay.lrp));
+  if (!dec.ok) { const b = L.latLngBounds(ref.lrps.map(p => [p.lat, p.lon])); if (L.latLngBounds([[S, W], [N, E]]).intersects(b)) map.fitBounds(b, { padding: [60, 60], maxZoom: 17 }); }
+  out.innerHTML = html;
+}
+$('#ontleed').onclick = ontleed;
+
+// ---------------- tabs ----------------
+function tab(v) {
+  document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.v === v));
+  ['melden', 'lijst', 'code'].forEach(x => $('#v-' + x).hidden = x !== v);
+  lay.werk.clearLayers(); lay.lrp.clearLayers(); hint('');
+  if (v === 'melden') { if (!$('#result').hidden) { const all = laad(); if (all[0]) toonResultaat(all[0], $('#result'), true); } else herbereken(); }
+  const det = $('#lijstdetail'); if (det && v !== 'lijst') det.remove();
+}
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => tab(b.dataset.v));
+
+VOORBEELD = maakVoorbeeld();
+if (VOORBEELD) $('#codein').value = VOORBEELD.dirs[0].b64;
+tekenMeldingen();
+herbereken();
+</script>
+
+</body>
+</html>

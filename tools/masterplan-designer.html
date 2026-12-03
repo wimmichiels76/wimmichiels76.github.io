@@ -1,0 +1,1899 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Masterplan Designer · ANYWAYS</title>
+
+<!-- Leaflet -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<!-- Leaflet.draw -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css">
+<script src="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.js"></script>
+<!-- Geocoder (Nominatim) -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet-control-geocoder@2.4.0/dist/Control.Geocoder.css">
+<script src="https://unpkg.com/leaflet-control-geocoder@2.4.0/dist/Control.Geocoder.js"></script>
+
+<style>
+:root{
+  --bg:#f4f5f2; --panel:#ffffff; --ink:#1f2420; --mut:#6b7168; --line:#e2e5df;
+  --acc:#0d7c6e; --acc2:#22a565; --am:#2f80ed; --pm:#e8500a; --aadt:#5b3fc9;
+  --bld:#e8500a; --prive:#4caf50; --publiek:#26a69a; --weg:#78909c; --park:#7e57c2;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+#app{display:flex;flex-direction:column;height:100vh;overflow:hidden}
+#mapwrap{position:absolute;inset:0}
+#map{position:absolute;inset:0}
+/* top bar */
+.topbar{display:flex;align-items:center;gap:16px;padding:9px 16px;background:linear-gradient(135deg,#0d7c6e,#22a565);color:#fff;flex:none}
+.topbar .brand{font-size:15.5px;font-weight:800;letter-spacing:.2px;white-space:nowrap;line-height:1.1}
+.topbar .brand small{display:block;font-size:9.5px;font-weight:400;opacity:.85;letter-spacing:.2px}
+.tabnav{display:flex;gap:6px}
+.tabnav .tab{cursor:pointer;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#fff;padding:8px 15px;font-size:13px;font-weight:600;border-radius:8px}
+.tabnav .tab:hover{background:rgba(255,255,255,.22)}
+.tabnav .tab.active{background:#fff;color:var(--acc);border-color:#fff}
+.topbar .spacer{flex:1}
+.topbar .actions{display:flex;gap:5px}
+.topbar .actions .btn{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.3);color:#fff;padding:6px 9px;font-size:12px}
+.topbar .actions .btn:hover{background:rgba(255,255,255,.26)}
+.topbar .actions .btn.pri{background:#fff;color:var(--acc);border-color:#fff}
+/* context bar */
+.ctxbar{display:flex;align-items:flex-end;gap:14px;padding:8px 16px;background:var(--panel);border-bottom:1px solid var(--line);flex:none;flex-wrap:wrap}
+.ctxbar .fld{display:flex;flex-direction:column}
+.ctxbar .fld label{margin:0 0 2px}
+.ctxbar .fld input,.ctxbar .fld select{width:auto}
+.ctxbar .fld.wname input{width:210px}
+.ctxbar .fld.wnum input{width:64px;text-align:center}
+/* tab content */
+.tabcontent{flex:1;position:relative;overflow:hidden}
+.tabpane{display:none;position:absolute;inset:0}
+.tabpane.active{display:block}
+.tabpane.split.active{display:flex}
+.tabpane.data.active{overflow-y:auto}
+.tabpane.split>.mapslot{flex:1;position:relative;min-width:0}
+.tabpane.split>.threedslot{flex:1;position:relative;min-width:0;background:linear-gradient(180deg,#eef2ee,#e4e9e3)}
+#threed{position:absolute;inset:0;padding:8px}
+#threed svg{display:block}
+.td-empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--mut);font-size:13px;padding:30px}
+.td-north{position:absolute;top:10px;right:12px;z-index:3;opacity:.9;transform-origin:50% 50%;transition:transform .12s}
+.td-legend{position:absolute;left:12px;bottom:12px;z-index:3;background:rgba(255,255,255,.9);border:1px solid var(--line);border-radius:9px;padding:8px 10px;font-size:11px;box-shadow:0 2px 10px rgba(0,0,0,.08)}
+.td-legend .li{display:flex;align-items:center;gap:6px;margin:2px 0}
+.td-legend .sw{width:12px;height:12px;border-radius:3px}
+.td-ctrl{position:absolute;top:10px;left:12px;z-index:3;background:rgba(255,255,255,.92);border:1px solid var(--line);border-radius:9px;padding:7px 9px;font-size:11px;display:flex;flex-direction:column;gap:5px;box-shadow:0 2px 10px rgba(0,0,0,.08);width:212px}
+.td-crow{display:flex;align-items:center;gap:6px}
+.td-crow label{margin:0;display:flex;align-items:center;gap:4px;color:var(--ink)}
+.td-crow .td-cl{width:42px;color:var(--mut);flex:none}
+.td-crow input[type=range]{flex:1;min-width:0;height:16px;accent-color:var(--acc)}
+.td-crow b{width:34px;text-align:right;font-variant-numeric:tabular-nums;color:var(--acc)}
+.td-zoom{position:absolute;bottom:14px;right:14px;z-index:3;display:flex;flex-direction:column;gap:3px}
+.td-zoom button{width:32px;height:32px;border:1px solid var(--line);background:rgba(255,255,255,.95);border-radius:8px;font-size:18px;font-weight:700;cursor:pointer;color:var(--ink);box-shadow:0 2px 8px rgba(0,0,0,.1);line-height:1;display:flex;align-items:center;justify-content:center}
+.td-zoom button:hover{background:#fff;border-color:#c8ccc4}
+#threed{cursor:grab}
+.card.flash{animation:flashcard 1.3s ease}
+@keyframes flashcard{0%,100%{box-shadow:none}30%{box-shadow:0 0 0 3px var(--acc2)}}
+.tabpane.split>.sidepanel{width:460px;min-width:460px;height:100%;overflow-y:auto;background:var(--panel);border-left:1px solid var(--line);padding:0 0 30px}
+.tabpane.data .datawrap{max-width:940px;margin:0 auto;padding:8px 20px 40px}
+.datawrap .grid-2col{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+/* draw tools overlay on map */
+.drawtools{position:absolute;top:12px;left:52px;z-index:600;background:#fff;border:1px solid var(--line);border-radius:10px;padding:9px;box-shadow:0 3px 12px rgba(0,0,0,.14);width:196px}
+.drawtools .dt-h{font-size:10px;text-transform:uppercase;letter-spacing:.6px;color:var(--mut);font-weight:700;margin-bottom:6px}
+.gridbox{border-top:1px solid var(--line);margin-top:7px;padding-top:7px;display:flex;flex-direction:column;gap:4px}
+.gline{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--ink);margin:0}
+.gline input[type=checkbox]{width:auto}
+.gline .gl{color:var(--mut);width:38px;flex:none}
+.gline .gu{color:var(--mut)}
+.gline input[type=number]{width:54px;padding:3px 6px;font-size:12px}
+.gline input[type=range]{flex:1;min-width:0;accent-color:var(--acc)}
+.gline b{width:30px;text-align:right;color:var(--acc);font-variant-numeric:tabular-nums}
+.facade-dim{background:none;border:none}
+.fd-lbl{position:absolute;white-space:nowrap;background:rgba(255,255,255,.85);border:1px solid var(--line);border-radius:4px;padding:0 3px;font-size:10px;font-weight:700;color:#334;line-height:1.4;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.shapetog{display:flex;gap:4px;margin-bottom:7px}
+.shapetog button{flex:1;cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:6px;padding:5px;font-size:11px;font-weight:600;color:var(--mut)}
+.shapetog button.active{background:var(--acc);border-color:var(--acc);color:#fff}
+/* cross-section diagram */
+.xsec{display:flex;height:26px;border-radius:5px;overflow:hidden;border:1px solid var(--line);margin:7px 0}
+.xsec.small{height:15px}
+.xsec .seg{display:flex;align-items:center;justify-content:center;font-size:9px;color:#fff;overflow:hidden;white-space:nowrap;min-width:0;text-shadow:0 1px 1px rgba(0,0,0,.35)}
+/* road card */
+.roadcard{border:1px solid var(--line);border-left:3px solid var(--weg);border-radius:9px;background:#fcfdfb;padding:9px 10px;margin:7px 0}
+.roadcard .ct{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.roadcard .nm{flex:1}
+.roadcard .nm input{font-weight:700;font-size:13px;padding:3px 6px;width:100%}
+/* modal */
+.modal-bg{position:fixed;inset:0;background:rgba(20,25,22,.45);z-index:1000;display:none;align-items:center;justify-content:center}
+.modal-bg.open{display:flex}
+.modal{background:#fff;border-radius:14px;width:640px;max-width:94vw;max-height:88vh;overflow-y:auto;padding:18px 20px;box-shadow:0 12px 44px rgba(0,0,0,.3)}
+.modal h2{margin:0;font-size:16px}
+.cfgcard{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:10px 0;background:#fcfdfb}
+.cfgcard .ct{display:flex;align-items:center;gap:8px}
+.elem-row{display:grid;grid-template-columns:16px 1fr 82px 28px 28px 28px;gap:6px;align-items:center;margin:5px 0}
+.elem-row .sw{width:14px;height:14px;border-radius:3px}
+.elem-row input,.elem-row select{padding:4px 6px;font-size:12px;width:100%}
+.miniib{cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:6px;height:28px;font-weight:700;color:var(--mut)}
+.miniib:hover{background:#f4f5f2}
+/* kencijfers editor */
+.kfn{border:1px solid var(--line);border-radius:10px;margin:8px 0;background:#fcfdfb;overflow:hidden}
+.kfn>summary{cursor:pointer;padding:10px 12px;font-weight:700;font-size:13px;list-style:none;background:#f4f6f2}
+.kfn>summary::-webkit-details-marker{display:none}
+.kfn>summary::before{content:'▸ ';color:var(--mut)}
+.kfn[open]>summary::before{content:'▾ '}
+.pfields{padding:10px 12px}
+.pfield{display:flex;flex-direction:column;margin:0}
+.pfield label{margin:0 0 2px;font-size:10.5px}
+.pfield input{padding:4px 7px;font-size:12px}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.pfields>.pfield{display:inline-flex;width:180px;vertical-align:top;margin:0 8px 8px 0}
+.pgroup{border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:8px 0;background:#fff}
+.pgroup .pg-h{font-size:11px;font-weight:700;color:var(--ink);margin-bottom:6px;display:flex;align-items:center;gap:8px}
+.pgroup .pg-sub{font-size:10.5px;color:var(--mut);font-weight:600;margin:6px 0 3px}
+.msgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.msgrid label{margin:0 0 2px;font-size:9.5px}
+.msgrid input{padding:4px 5px;font-size:11.5px;text-align:center}
+.mssum{font-size:10.5px;font-weight:700;color:var(--acc)}
+.tag{font-size:9px;text-transform:uppercase;letter-spacing:.4px;background:#e7e2f4;color:#5b3fc9;border-radius:20px;padding:1px 7px;font-weight:700}
+.kctab td,.kctab th{padding:2px 4px}
+.kctab input{width:70px;padding:3px 5px;font-size:11.5px;text-align:right}
+.ritrow{display:grid;grid-template-columns:auto 1fr;gap:4px 8px;align-items:center;margin:4px 0}
+.ritrow textarea{font:inherit;font-size:10.5px;padding:5px 7px;border:1px solid var(--line);border-radius:6px;width:100%;resize:vertical}
+.pfields details.help{margin-top:8px}
+.hdr{padding:14px 16px 12px;background:linear-gradient(135deg,#0d7c6e,#22a565);color:#fff;position:sticky;top:0;z-index:5}
+.hdr h1{margin:0;font-size:17px;letter-spacing:.2px}
+.hdr .sub{font-size:11.5px;opacity:.9;margin-top:2px}
+.sec{padding:12px 16px;border-bottom:1px solid var(--line)}
+.sec h2{margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.7px;color:var(--mut);display:flex;align-items:center;gap:6px}
+label{font-size:11.5px;color:var(--mut);display:block;margin:6px 0 2px}
+input,select{font:inherit;font-size:13px;padding:6px 8px;border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--ink);width:100%}
+input[type=number]{-moz-appearance:textfield}
+.row{display:flex;gap:8px}
+.row>*{flex:1}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.btn{cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 10px;font-size:12.5px;font-weight:600;color:var(--ink);display:inline-flex;align-items:center;gap:6px;justify-content:center}
+.btn:hover{border-color:#c8ccc4}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.pri:hover{background:#0a6a5e}
+.btn.sm{padding:4px 8px;font-size:11.5px;font-weight:500}
+.btn.dnger{color:#c0392b}
+.drawgrid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.drawbtn{cursor:pointer;border:1px solid var(--line);border-radius:8px;padding:8px;font-size:12px;font-weight:600;display:flex;align-items:center;gap:8px;background:#fff}
+.drawbtn:hover{background:#fafbf9}
+.drawbtn .sw{width:14px;height:14px;border-radius:4px;flex:none}
+.drawbtn.active{outline:2px solid var(--acc);outline-offset:-2px}
+.card{border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0;background:#fcfdfb}
+.card .ct{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.card .nm{font-weight:700;font-size:13px;flex:1}
+.card .nm input{font-weight:700;padding:3px 6px}
+.meta{font-size:11px;color:var(--mut);margin:3px 0 6px}
+.band{display:grid;grid-template-columns:1.5fr .7fr 1.3fr 22px;gap:5px;align-items:end;margin:5px 0}
+.band label{margin:0 0 1px;font-size:10px}
+.band select,.band input{padding:4px 6px;font-size:12px}
+.xbtn{cursor:pointer;border:none;background:#f0eeea;border-radius:6px;height:26px;min-width:26px;color:#b23;font-weight:700;font-size:15px;line-height:1}
+.xbtn:hover{background:#f6d9d5}
+/* per-function program band card */
+.bandcard{border:1px solid var(--line);border-left:3px solid var(--mut);border-radius:9px;background:#fff;padding:9px 10px;margin:7px 0}
+.bandcard .bc-h{display:flex;align-items:center;gap:7px;margin-bottom:8px}
+.bandcard .bc-h .fx{width:12px;height:12px;border-radius:3px;flex:none}
+.bandcard .bc-h .bc-t{font-weight:700;font-size:12.5px;flex:1}
+.bandcard .bc-h .bc-bvo{font-size:10.5px;color:var(--mut);white-space:nowrap}
+.bandcard .bc-full{margin-bottom:7px}
+.bandcard .bc-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.bandcard label{margin:0 0 2px;font-size:10px}
+.bandcard select,.bandcard input{padding:5px 7px;font-size:12px}
+.bandcard .bc-sub{font-size:10.5px;color:var(--acc);font-weight:600;margin-top:7px}
+.addband{margin-top:8px}
+.bstat{font-size:11px;color:var(--ink);background:#eef4f1;border-radius:6px;padding:5px 7px;margin-top:6px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px}
+.bstat b{color:var(--acc)}
+.bstat-t{width:100%;border-collapse:collapse;font-size:11px;margin-top:7px;background:#eef4f1;border-radius:6px;overflow:hidden}
+.bstat-t th,.bstat-t td{padding:3px 6px;text-align:right;border-bottom:1px solid #dde7e2}
+.bstat-t th:first-child,.bstat-t td:first-child{text-align:left;color:var(--mut)}
+.bstat-t th{font-size:9.5px;text-transform:uppercase;letter-spacing:.4px;color:var(--mut);font-weight:600}
+.bstat-t tr:last-child td{border-bottom:none}
+.bstat-t .aadtcell{vertical-align:middle;text-align:center;font-weight:800;color:var(--aadt);font-size:14px;background:#e7e2f4}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.kpi{border:1px solid var(--line);border-radius:10px;padding:9px;text-align:center;background:#fff}
+.kpi .l{font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--mut)}
+.kpi .v{font-size:20px;font-weight:800;line-height:1.1;margin:2px 0}
+.kpi .s{font-size:10.5px;color:var(--mut)}
+.kpi.am{border-top:3px solid var(--am)} .kpi.pm{border-top:3px solid var(--pm)} .kpi.ad{border-top:3px solid var(--aadt)}
+table.mini{width:100%;border-collapse:collapse;font-size:11.5px;margin-top:6px}
+table.mini td,table.mini th{padding:3px 4px;text-align:right;border-bottom:1px solid var(--line)}
+table.mini th{color:var(--mut);font-weight:600;text-transform:uppercase;font-size:10px;letter-spacing:.4px}
+table.mini td:first-child,table.mini th:first-child{text-align:left}
+.tot{font-weight:800}
+.pill{display:inline-block;font-size:10px;padding:1px 7px;border-radius:20px;background:#eef1ec;color:var(--mut);margin-left:6px}
+.hint{font-size:11px;color:var(--mut);line-height:1.45;margin-top:6px}
+details.help summary{cursor:pointer;font-size:11.5px;color:var(--acc);font-weight:600}
+details.help p{font-size:11px;color:var(--mut);line-height:1.5}
+.empty{font-size:12px;color:var(--mut);font-style:italic;padding:6px 0}
+.legend{position:absolute;bottom:14px;left:14px;z-index:500;background:#fff;border:1px solid var(--line);border-radius:9px;padding:8px 10px;font-size:11px;box-shadow:0 2px 10px rgba(0,0,0,.08)}
+.legend .li{display:flex;align-items:center;gap:6px;margin:2px 0}
+.legend .sw{width:12px;height:12px;border-radius:3px}
+.moneybar{display:flex;justify-content:space-between;font-size:12px;padding:3px 0;border-bottom:1px dashed var(--line)}
+.moneybar.tt{font-weight:800;font-size:14px;border-bottom:none;padding-top:6px;color:var(--acc)}
+.foot{font-size:10.5px;color:var(--mut);padding:10px 16px;line-height:1.5}
+::-webkit-scrollbar{width:10px}::-webkit-scrollbar-thumb{background:#d5d9d1;border-radius:6px}
+</style>
+
+<div id="app">
+  <!-- TOP BAR -->
+  <div class="topbar">
+    <div class="brand">Masterplan Designer<small>RLB 2025 · verkeer · parkeren · kosten → ANYWAYS</small></div>
+    <div class="tabnav">
+      <div class="tab active" data-tab="gebouwen" onclick="setTab('gebouwen',this)">Gebouwen</div>
+      <div class="tab" data-tab="programma" onclick="setTab('programma',this)">Programma &amp; 3D</div>
+      <div class="tab" data-tab="ruimte" onclick="setTab('ruimte',this)">Ruimtebalans</div>
+      <div class="tab" data-tab="verkeer" onclick="setTab('verkeer',this)">Verkeer &amp; parkeren</div>
+      <div class="tab" data-tab="financieel" onclick="setTab('financieel',this)">Financieel</div>
+    </div>
+    <div class="spacer"></div>
+    <div class="actions">
+      <button class="btn pri" onclick="exportPoints()" title="GeoJSON-puntlaag voor ANYWAYS">⬇ ANYWAYS</button>
+      <button class="btn" onclick="exportFull()" title="Volledig GeoJSON (polygonen)">⬇ GeoJSON</button>
+      <button class="btn" onclick="exportCSV()" title="CSV programma">⬇ CSV</button>
+      <button class="btn" onclick="openReport()" title="Rapport (A4) openen — afdrukken of bewaren als PDF">📄 Rapport</button>
+      <button class="btn" id="btnSave" onclick="saveFile(event)" title="Project opslaan (.json) — Shift+klik: opslaan als">💾</button>
+      <button class="btn" onclick="openFile()" title="Project openen">📂</button>
+      <button class="btn" onclick="wipe()" title="Alles wissen">🗑</button>
+      <input id="imp" type="file" accept=".json" style="display:none" onchange="loadFile(event)">
+    </div>
+  </div>
+
+  <!-- CONTEXT BAR (global settings) -->
+  <div class="ctxbar">
+    <div class="fld wname"><label>Projectnaam</label><input id="pname" value="Nieuw masterplan" oninput="save()"></div>
+    <div class="fld"><label>Gebiedstype (RLB)</label><select id="gebied" onchange="recompute();renderKenc()"></select></div>
+    <div class="fld"><label>Maatgevende dag</label>
+      <select id="dag" onchange="recompute()">
+        <option value="weekdag">Weekdag</option>
+        <option value="vrijdag">Vrijdag</option>
+        <option value="zaterdag">Zaterdag</option>
+        <option value="woensdag">Woensdag</option>
+      </select>
+    </div>
+    <div class="fld wnum"><label>Ochtendspits</label><input id="amHour" type="number" min="0" max="23" value="8" oninput="recompute()"></div>
+    <div class="fld wnum"><label>Avondspits</label><input id="pmHour" type="number" min="0" max="23" value="17" oninput="recompute()"></div>
+  </div>
+
+  <!-- TAB CONTENT -->
+  <div class="tabcontent">
+
+    <!-- GEBOUWEN: map + building editor -->
+    <div class="tabpane split active" id="pane-gebouwen">
+      <div class="mapslot">
+        <div id="mapwrap">
+          <div id="map"></div>
+          <div class="drawtools">
+            <div class="dt-h">Tekenen</div>
+            <div class="shapetog">
+              <button id="shape-poly" class="active" onclick="setShape('polygon',this)">⬠ Veelhoek</button>
+              <button id="shape-rect" onclick="setShape('rectangle',this)">▭ Rechthoek</button>
+            </div>
+            <div class="drawgrid">
+              <div class="drawbtn" data-cat="building" onclick="startDraw('building',this)"><span class="sw" style="background:var(--bld)"></span>Gebouw</div>
+              <div class="drawbtn" data-cat="prive" onclick="startDraw('prive',this)"><span class="sw" style="background:var(--prive)"></span>Privé</div>
+              <div class="drawbtn" data-cat="publiek" onclick="startDraw('publiek',this)"><span class="sw" style="background:var(--publiek)"></span>Publiek</div>
+              <div class="drawbtn" data-cat="weg" onclick="startDraw('weg',this)"><span class="sw" style="background:var(--weg)"></span>Weg-zone</div>
+              <div class="drawbtn" data-cat="park" onclick="startDraw('park',this)"><span class="sw" style="background:var(--park)"></span>Parkeren</div>
+              <div class="drawbtn" onclick="cancelDraw()">✕ Klaar</div>
+            </div>
+            <div class="drawbtn" style="margin-top:6px" onclick="startRoad(this)"><span class="sw" style="background:#37474f"></span>Weg (aslijn + profiel)</div>
+            <button class="btn sm" style="width:100%;margin-top:6px" onclick="openCfg()">⚙ Weglayouts beheren…</button>
+            <label class="gline" style="border-top:1px solid var(--line);margin-top:7px;padding-top:7px"><input id="show_facades" type="checkbox" onchange="toggleFacades(this)">Gevelmaten tonen</label>
+            <div class="gridbox">
+              <label class="gline"><input id="grid_on" type="checkbox" onchange="toggleGrid(this)">Raster tonen</label>
+              <label class="gline"><input id="grid_snap" type="checkbox" checked onchange="setGridSnap(this)">Vastklikken op raster</label>
+              <div class="gline"><span class="gl">Maat</span><input id="grid_size" type="number" min="2" value="20" oninput="setGridSize(this.value)"><span class="gu">m</span></div>
+              <div class="gline"><span class="gl">Draai</span><input id="grid_angle" type="range" min="0" max="90" step="1" value="0" oninput="setGridAngle(this.value)"><b id="grid_angle_v">0°</b></div>
+              <button class="btn sm" style="width:100%;margin-top:3px" onclick="resetGridOrigin()">⌖ Raster hier centreren</button>
+            </div>
+          </div>
+          <div class="legend">
+            <div class="li"><span class="sw" style="background:var(--bld)"></span>Gebouw</div>
+            <div class="li"><span class="sw" style="background:var(--prive)"></span>Privé</div>
+            <div class="li"><span class="sw" style="background:var(--publiek)"></span>Publiek</div>
+            <div class="li"><span class="sw" style="background:var(--weg)"></span>Weg</div>
+            <div class="li"><span class="sw" style="background:var(--park)"></span>Parkeren</div>
+          </div>
+        </div>
+      </div>
+      <div class="sidepanel">
+        <div class="sec">
+          <h2>Gebouwen <span class="pill" id="bcount">0</span></h2>
+          <div id="buildings-geb"></div>
+          <div class="hint">Teken een gebouw op de kaart (knop links) en geef het een naam. Functies &amp; bouwlagen stel je in bij de tab <b>Programma</b> (met 3D-massamodel).</div>
+        </div>
+        <div class="sec">
+          <h2>Wegen <span class="pill" id="rcount">0</span></h2>
+          <div id="roads"></div>
+          <div class="hint">Teken een weg via zijn <b>aslijn</b> (dubbelklik = einde) en kies een <b>weglayout</b> (dwarsprofiel). Beheer/bewerk profielen met “⚙ Weglayouts beheren”.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PROGRAMMA: 3D-massamodel + programma-editor -->
+    <div class="tabpane split" id="pane-programma">
+      <div class="threedslot">
+        <div id="threed"></div>
+        <div class="td-north" title="Noorden"><svg viewBox="0 0 44 44" width="36" height="36"><defs><marker id="narw" viewBox="0 0 12 12" refX="9" refY="6" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path d="M3 2 L10 6 L3 10" fill="none" stroke="#FA0000" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker></defs><line x1="22" y1="38" x2="22" y2="10" stroke="#FA0000" stroke-width="1.6" marker-end="url(#narw)"/><text x="17" y="9" font-size="11" font-weight="700" fill="#FA0000">N</text></svg></div>
+        <div class="td-legend" id="td-legend"></div>
+        <div class="td-ctrl">
+          <div class="td-crow">
+            <label title="Kaart als ondergrond"><input id="threed_osm" type="checkbox" checked style="width:auto" onchange="render3D()">Kaart</label>
+            <select id="threed_base" onchange="setBase3D(this.value)" title="Ondergrond in 3D" style="width:auto;padding:1px 2px;font-size:11px">
+              <option value="auto">automatisch</option><option value="grbgrijs">GRB grijs</option><option value="grb">GRB</option>
+              <option value="ortho">Luchtfoto Vl.</option><option value="esri">Luchtfoto wereld</option><option value="kaart">= 2D-kaart</option>
+            </select>
+            <label><input id="threed_shadow" type="checkbox" checked style="width:auto" onchange="render3D()">Schaduw</label>
+            <label>laag(m)<input id="threed_fh" type="number" min="2" step="0.1" value="3.2" style="width:48px" oninput="render3D()"></label>
+          </div>
+          <div class="td-crow" title="Draai de weergave — sneltoets: Ctrl + scrollwiel"><span class="td-cl">Draai</span><input id="view_rot" type="range" min="0" max="360" step="5" value="0" oninput="applyRotView()"><b id="view_rot_v">0°</b></div>
+          <div class="td-crow" title="Kantel de weergave — sneltoets: Ctrl + slepen omhoog/omlaag"><span class="td-cl">Kantel</span><input id="view_tilt" type="range" min="12" max="70" step="1" value="30" oninput="applyRotView()"><b id="view_tilt_v">30°</b></div>
+          <div class="td-crow"><span class="td-cl">Zon&nbsp;⟳</span><input id="sun_az" type="range" min="0" max="360" step="5" value="140" oninput="render3D()"><b id="sun_az_v">140°</b></div>
+          <div class="td-crow"><span class="td-cl">Zon&nbsp;☀</span><input id="sun_alt" type="range" min="10" max="85" step="1" value="50" oninput="render3D()"><b id="sun_alt_v">50°</b></div>
+        </div>
+        <div class="td-zoom">
+          <button onclick="tdZoom(1.25)" title="Inzoomen">+</button>
+          <button onclick="tdZoom(0.8)" title="Uitzoomen">−</button>
+          <button onclick="tdFit()" title="Passend maken">⤢</button>
+        </div>
+      </div>
+      <div class="sidepanel">
+        <div class="sec">
+          <h2>Bouwprogramma</h2>
+          <div id="buildings-prog"></div>
+          <div class="hint">Per gebouw een stapel bouwlagen. Voeg functies/bouwlagen toe (bv. laag 0 = winkel, laag 1-5 = wonen); BVO per band = grondoppervlak × aantal lagen. Klik een gebouw in het 3D-model om naar zijn kaart te springen.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RUIMTEBALANS: map + tables -->
+    <div class="tabpane split" id="pane-ruimte">
+      <div class="mapslot"></div>
+      <div class="sidepanel">
+        <div class="sec">
+          <h2>Ruimtebalans</h2>
+          <table class="mini" id="zonetab"><tbody></tbody></table>
+          <div class="hint">Teken privé/publiek/weg/parkeer-zones in de Gebouwen-tab (tekentools op de kaart).</div>
+        </div>
+        <div class="sec">
+          <h2>Programma-overzicht</h2>
+          <table class="mini" id="progtab"><tbody></tbody></table>
+        </div>
+      </div>
+    </div>
+
+    <!-- VERKEER & PARKEREN -->
+    <div class="tabpane data" id="pane-verkeer">
+      <div class="datawrap">
+        <div class="sec">
+          <h2>Instellingen scenario</h2>
+          <div class="grid3">
+            <div><label>Autoverkeer-reductie mobiliteitsmaatregelen (%)</label><input id="v_carred" type="number" min="0" max="90" value="0" oninput="recompute()"></div>
+            <div><label>Combinatiefactor parkeren (gedeeld gebruik)</label><input id="v_combi" type="number" step="0.05" min="0.3" max="1" value="1" oninput="recompute()"></div>
+            <div><label>Parkeernorm</label>
+              <select id="v_norm" onchange="recompute()">
+                <option value="krap">Krap (0,85×)</option>
+                <option value="basis" selected>Basis (1,0×)</option>
+                <option value="ruim">Ruim (1,15×)</option>
+              </select>
+            </div>
+          </div>
+          <div class="grid3" style="margin-top:8px">
+            <div><label>Aantal deelwagens</label><input id="v_deel" type="number" min="0" value="0" oninput="recompute()"></div>
+            <div><label>Vervanging per deelwagen (privéwagens)</label><input id="v_deelratio" type="number" min="1" value="5" oninput="recompute()"></div>
+            <div><label>Piekuren (ochtend / avond)</label><input id="v_peakinfo" value="via bovenbalk" disabled></div>
+          </div>
+          <div class="hint">Reductie = mobiliteitsmanagement-korting op gegenereerd autoverkeer (spits, AADT, export). Combinatiefactor &amp; deelwagens (Way to Go: 1 deelwagen ≈ 3–10 privéwagens) verlagen de parkeerbehoefte (RLB §6.7).</div>
+          <button class="btn" style="margin-top:8px" onclick="openKenc()">⚙ Kencijfers (MOBER) configureren…</button>
+        </div>
+
+        <div class="sec">
+          <h2>Verkeersgeneratie</h2>
+          <div class="kpis">
+            <div class="kpi am"><div class="l">Ochtendspits</div><div class="v" id="k-am">0</div><div class="s" id="k-am-s">in 0 · uit 0</div></div>
+            <div class="kpi pm"><div class="l">Avondspits</div><div class="v" id="k-pm">0</div><div class="s" id="k-pm-s">in 0 · uit 0</div></div>
+            <div class="kpi ad"><div class="l">AADT (mvt/dag)</div><div class="v" id="k-ad">0</div><div class="s" id="k-ad-s">auto, 2-richting</div></div>
+          </div>
+          <div id="gennote" class="hint"></div>
+        </div>
+
+        <div class="grid-2col">
+          <div class="sec">
+            <h2>Etmaalprofiel autoverkeer (24 u)</h2>
+            <div id="profile"></div>
+          </div>
+          <div class="sec">
+            <h2>Modal split (personen/dag)</h2>
+            <table class="mini" id="modetab"><tbody></tbody></table>
+          </div>
+        </div>
+
+        <div class="grid-2col">
+          <div class="sec">
+            <h2>Verkeer per functie</h2>
+            <table class="mini" id="fntab"><tbody></tbody></table>
+          </div>
+          <div class="sec">
+            <h2>Parkeerbehoefte</h2>
+            <table class="mini" id="parktab"><tbody></tbody></table>
+          </div>
+        </div>
+
+        <div class="sec">
+          <h2>Productie &amp; attractie per gebouw</h2>
+          <table class="mini" id="bldtab"><tbody></tbody></table>
+          <div class="hint"><b>Attractie</b> = aankomsten (in), <b>Productie</b> = vertrekken (uit). Spitswaarden = piekuur-autobewegingen; AADT = etmaaltotaal (2-richting). Deze waarden per gebouw worden ook als centroïde-attributen naar ANYWAYS geëxporteerd.</div>
+        </div>
+
+        <div class="foot">
+          Kencijfers verkeersgeneratie &amp; parkeren: Richtlijnenboek Mobiliteitseffectenstudies — Mobiliteitstoets &amp; MOBER, Departement MOW Vlaanderen, v3 (dec 2025), hfst. 9. Kencijfers zijn richtwaarden; projectspecifieke cijfers genieten voorrang. AADT = gegenereerde personenauto-bewegingen/dag (2 richtingen); spits = piekuur via RLB-ritdistributie.
+        </div>
+      </div>
+    </div>
+
+    <!-- FINANCIEEL -->
+    <div class="tabpane data" id="pane-financieel">
+      <div class="datawrap">
+        <div class="grid-2col">
+          <div class="sec">
+            <h2>Parameters</h2>
+            <details class="help" open><summary>Bouwkosten per functie (€/m² BVO) — aanpasbaar</summary>
+              <div id="ratefns" class="grid2" style="margin-top:6px"></div>
+            </details>
+            <div class="grid3" style="margin-top:8px">
+              <div><label>Grond €/m²</label><input id="r_land" type="number" value="300" oninput="recompute()"></div>
+              <div><label>Weg €/m²</label><input id="r_weg" type="number" value="120" oninput="recompute()"></div>
+              <div><label>Parkeren €/m²</label><input id="r_park" type="number" value="65" oninput="recompute()"></div>
+            </div>
+            <div class="grid2" style="margin-top:8px">
+              <div><label>Ondergronds parkeren €/m²</label><input id="r_ugrate" type="number" value="1100" oninput="recompute()"></div>
+              <div><label>m²/plaats (ondergronds)</label><input id="r_ugspace" type="number" value="30" oninput="recompute()"></div>
+            </div>
+            <div class="grid2" style="margin-top:8px">
+              <div><label>Grondoppervlak (m²) — leeg = som vormen</label><input id="r_landarea" type="number" placeholder="auto" oninput="recompute()"></div>
+              <div><label>Ereloon + onvoorzien (%)</label><input id="r_fees" type="number" value="18" oninput="recompute()"></div>
+            </div>
+          </div>
+          <div class="sec">
+            <h2>Kostenraming</h2>
+            <div id="money"></div>
+          </div>
+        </div>
+        <div class="foot">Bouwkosten zijn indicatieve richtprijzen (BE 2025) — pas ze aan het project aan.</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ROAD-LAYOUT CONFIG MODAL -->
+<div class="modal-bg" id="cfgmodal">
+  <div class="modal">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px">
+      <h2 style="flex:1">Weglayouts (dwarsprofielen)</h2>
+      <button class="btn sm" onclick="addConfig()">+ nieuwe layout</button>
+      <button class="btn sm" onclick="closeCfg()">Sluiten ✕</button>
+    </div>
+    <div class="hint" style="margin-bottom:6px">Bouw een dwarsprofiel op van links naar rechts. De aslijn van de weg valt in het midden van het profiel. Wijzigingen werken meteen door in alle wegen die deze layout gebruiken; layouts worden met het project bewaard.</div>
+    <div id="cfglist"></div>
+  </div>
+</div>
+
+<!-- KENCIJFERS (RLB) CONFIG MODAL -->
+<div class="modal-bg" id="kencmodal">
+  <div class="modal" style="width:760px">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px">
+      <h2 style="flex:1">Kencijfers verkeersgeneratie (RLB 2025)</h2>
+      <button class="btn sm dnger" onclick="resetKenc()">↺ RLB-standaard</button>
+      <button class="btn sm" onclick="closeKenc()">Sluiten ✕</button>
+    </div>
+    <div class="hint" style="margin-bottom:8px">Alle basisparameters uit het Richtlijnenboek (hfst. 9). Klik een functie open om te bewerken. Waarden met label <span class="tag">gebiedstype</span> gelden voor het actieve gebiedstype: <b id="kenc-geb">—</b> (wijzig via de bovenbalk). Modal-split-groepen tonen de som Σ (moet ≈ 1). Aanpassingen werken meteen door en worden met het project bewaard.</div>
+    <div id="kenclist"></div>
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════════════════════════════════════════
+//  KENCIJFERS — Richtlijnenboek Vlaanderen 2025, hfst. 9  (uit Mober-calculator)
+//  Gebiedsindex 0..8 ; Globaal = 8. Modal split & ritdistributie = fracties.
+// ══════════════════════════════════════════════════════════════════
+const GEBIEDEN=["Vlaams stedelijk gebied rond Brussel","Grootstedelijk gebied centrumgemeenten","Regionaalstedelijk gebied centrumgemeenten","Grootstedelijk gebied randgemeenten","Regionaalstedelijk gebied randgemeenten","Structuurondersteunend kleinstedelijk gebied","Kleinstedelijk gebied op provinciaal niveau","Buitengebied","Globaal (Vlaanderen)"];
+
+let K={
+ wonen:{
+  gezin:{Eengezinswoning:2.60,Appartement:1.77,"Studio/kamer":1.65,Gemiddeld:2.35},
+  vpp:[2.29,2.40,2.51,2.70,2.51,2.46,2.48,2.52,2.63],
+  ms_bew:{voet:[.14,.21,.17,.12,.11,.17,.13,.11,.14],fiets:[.08,.28,.26,.26,.21,.17,.18,.17,.20],ov:[.10,.12,.05,.05,.03,.05,.04,.04,.05],ab:[.49,.27,.39,.41,.47,.45,.48,.51,.45],ap:[.18,.09,.12,.16,.17,.16,.16,.17,.15]},
+  bez_gezin:[1.36,1.34,1.30,1.40,1.36,1.36,1.33,1.33,1.34],
+  ms_bz:{voet:[.10,.12,.14,.10,.09,.15,.12,.11,.12],fiets:[.07,.28,.21,.11,.20,.15,.17,.13,.16],ov:[.07,.09,.04,.04,.04,.03,.03,.02,.03],ab:[.46,.39,.44,.46,.47,.45,.45,.50,.47],ap:[.31,.11,.17,.30,.23,.23,.22,.23,.22]},
+  bez_bz:[1.68,1.28,1.39,1.65,1.47,1.52,1.49,1.46,1.47],
+  autobezit:[1.26,0.76,1.01,1.19,1.28,1.17,1.22,1.31,1.17],
+  fietsbezit:[1.97,2.05,2.33,2.80,2.62,2.38,2.49,2.63,2.46],
+  bezoekers_we:0.275,
+  rit:{ in:[.01,0,0,0,0,0,.01,.01,.03,.02,.03,.05,.07,.04,.04,.10,.14,.15,.11,.06,.05,.04,.03,.02],
+       uit:[0,0,0,0,.01,.03,.06,.16,.17,.07,.06,.04,.04,.05,.05,.05,.05,.05,.05,.03,.02,.01,0,0]},
+  ritwk:{in:[.01,.01,.01,0,0,0,0,.01,.01,.03,.05,.08,.09,.06,.06,.06,.08,.10,.09,.06,.05,.04,.04,.03],
+       uit:[0,0,0,0,.01,.01,.01,.03,.09,.13,.12,.09,.07,.09,.09,.06,.05,.04,.04,.03,.02,.01,.01,0]}
+ },
+ kantoren:{m2fte:12.5,fteg:0.80,brutonetto:0.85,aanw:0.80,vpw:2,
+  ms:{voet:[.07,.11,.09,.04,.04,.07,.05,.03,.06],fiets:[.13,.33,.25,.30,.22,.18,.18,.18,.21],ov:[.10,.13,.07,.06,.04,.06,.04,.05,.06],ab:[.67,.34,.54,.56,.65,.63,.68,.68,.61],ap:[.03,.05,.03,.03,.03,.04,.03,.03,.03]},
+  bez:1.03,bz_pw:0.20,bez_bz:1.12,
+  rit:{in:[0,0,0,0,0,.03,.09,.23,.32,.11,.03,.02,.05,.02,.01,.01,.01,.01,0,0,0,.01,0,0],
+       uit:[0,0,0,0,0,0,.01,.01,.02,.01,.02,.04,.11,.05,.05,.10,.22,.20,.09,.02,.02,.02,.01,0]}},
+ loket:{wn100:3.25,aanw:0.80,bz_pw:3.5,
+  ms:{voet:[.02,.16,.16,.09,.07,.15,.14,.11,.12],fiets:[.01,.29,.23,.23,.14,.12,.15,.12,.16],ov:[.02,.09,.03,.02,0,.02,.01,.02,.03],ab:[.72,.31,.43,.50,.58,.52,.51,.55,.51],ap:[.23,.12,.15,.15,.21,.18,.18,.18,.17]},
+  bez_bz:1.34,bez:1.03,
+  rit:{in:[0,0,0,0,0,0,0,.02,.09,.13,.13,.10,.05,.09,.10,.08,.09,.06,.03,.02,.01,0,0,0],
+       uit:[0,0,0,0,0,0,0,0,.03,.09,.11,.13,.08,.06,.10,.09,.12,.10,.06,.02,.02,.01,0,0]}},
+ bedrijven:{
+  subt:{Industrie:{whha:16.7,nb:0.81,vr:2.0},KMO:{whha:29.1,nb:0.81,vr:1.5},Logistiek:{whha:9.3,nb:0.75,vr:2.4},Wetenschapspark:{whha:83.9,nb:0.73,vr:0.5},Watergebonden:{whha:9.9,nb:0.75,vr:2.0}},
+  vpw:2,bez:1.07,
+  ms:{voet:[.01,.06,.05,.02,.02,.04,.03,.02,.04],fiets:[.21,.33,.25,.30,.22,.18,.18,.18,.21],ov:[.05,.13,.07,.06,.04,.06,.04,.05,.06],ab:[.63,.40,.54,.56,.65,.63,.68,.68,.61],ap:[.05,.05,.03,.03,.03,.04,.03,.03,.03]},
+  rit:{in:[0,0,0,0,.04,.15,.15,.22,.11,.06,.02,.03,.05,.07,.02,.02,.01,.01,.01,0,.01,.02,0,0],
+       uit:[0,0,0,0,.01,.01,.02,.02,.02,.02,.04,.04,.10,.07,.12,.12,.17,.09,.05,.01,.02,.03,.05,.01]}},
+ winkelen:{
+  subt:{Supermarkt:{bz:45.5,bzza:62.8,wn:1.78,nb:0.76,lev:0.22,vbd:0.5},Discountsupermarkt:{bz:54.1,bzza:62.4,wn:1.42,nb:0.78,lev:0.23,vbd:0.4},"Kleren/schoenen":{bz:19.7,bzza:28.1,wn:0.66,nb:0.79,lev:0.06,vbd:1.0},"Doe-het-zelf":{bz:5.7,bzza:13.1,wn:0.33,nb:0.76,lev:0.22,vbd:1.0},"Interieur/meubelen":{bz:5.3,bzza:7.7,wn:0.39,nb:0.86,lev:0.09,vbd:1.5},"Tuin/dier/hobby":{bz:10.8,bzza:15.5,wn:0.28,nb:0.87,lev:0.20,vbd:1.0},"Retailsite":{bz:22.6,bzza:43.0,wn:0.88,nb:0.81,lev:0.15,vbd:1.5},"Non-food":{bz:13.9,bzza:7.8,wn:0.60,nb:0.79,lev:0.19,vbd:1.0},"Algemeen/gemengd":{bz:24.5,bzza:35.0,wn:0.93,nb:0.80,lev:0.18,vbd:1.0}},
+  ms:{voet:[.14,.31,.23,.14,.13,.22,.17,.14,.18],fiets:[.07,.19,.21,.21,.18,.14,.16,.13,.16],ov:[.05,.07,.03,.03,.02,.03,.01,.01,.02],ab:[.57,.32,.41,.49,.51,.47,.53,.56,.50],ap:[.18,.08,.11,.13,.16,.13,.13,.15,.13]},
+  bez_bz:1.27,bez:1.03,aanw_wn:0.65,openuren:11,
+  rit:{week:{in:[0,0,0,0,0,0,0,.01,.04,.09,.15,.10,.09,.07,.11,.09,.09,.09,.04,.02,0,0,0,0],uit:[0,0,0,0,0,0,0,.01,.02,.05,.10,.12,.10,.08,.09,.10,.09,.12,.07,.03,.01,0,0,0]},
+       zaterdag:{in:[0,0,0,0,0,0,0,.01,.05,.12,.19,.12,.08,.09,.11,.08,.06,.04,.03,.01,0,0,0,0],uit:[0,0,0,0,0,0,0,.01,.03,.07,.13,.14,.11,.09,.09,.10,.10,.06,.05,.02,.01,0,0,0]},
+       vrijdag:{in:[0,0,0,0,0,0,0,.01,.04,.10,.16,.10,.09,.08,.10,.09,.09,.08,.04,.02,.01,0,0,0],uit:[0,0,0,0,0,0,0,.01,.02,.06,.09,.12,.10,.08,.10,.10,.10,.10,.06,.03,.02,.01,0,0]}}},
+ recreatie:{vbd:2.5,openuren:10,bez_bz:1.8,bez:1.03,
+  ms:{voet:[.18,.21,.21,.20,.10,.19,.12,.12,.15],fiets:[.07,.31,.27,.25,.21,.15,.17,.16,.20],ov:[.09,.11,.05,.04,.03,.04,.02,.03,.04],ab:[.40,.21,.27,.24,.37,.35,.38,.37,.33],ap:[.26,.15,.20,.27,.28,.28,.28,.31,.26]},
+  rit:{week:{in:[0,0,0,0,0,0,.01,.01,.03,.04,.04,.05,.07,.06,.06,.05,.07,.13,.14,.14,.07,.03,.01,.01],uit:[.02,.01,0,0,0,0,0,0,.01,.01,.02,.04,.04,.05,.04,.06,.08,.08,.08,.11,.09,.09,.09,.06]},
+       zaterdag:{in:[0,0,0,0,0,0,0,.01,.05,.06,.08,.06,.07,.09,.07,.06,.07,.07,.11,.10,.05,.01,.02,.01],uit:[.03,.02,.02,.01,0,0,0,0,.01,.02,.03,.05,.07,.07,.05,.08,.07,.10,.10,.07,.05,.06,.06,.05]}}},
+ horeca:{vbd:2.0,openuren:6,bez_bz:1.8,bez:1.03,
+  ms:{voet:[.18,.21,.21,.20,.10,.19,.12,.12,.15],fiets:[.07,.31,.27,.25,.21,.15,.17,.16,.20],ov:[.09,.11,.05,.04,.03,.04,.02,.03,.04],ab:[.40,.21,.27,.24,.37,.35,.38,.37,.33],ap:[.26,.15,.20,.27,.28,.28,.28,.31,.26]},
+  rit:{week:{in:[0,0,0,0,0,0,0,0,.02,.03,.04,.08,.10,.07,.05,.05,.06,.10,.12,.10,.06,.03,.02,.01],uit:[.04,.02,.01,0,0,0,0,0,.01,.02,.03,.04,.07,.06,.04,.05,.06,.07,.09,.10,.09,.08,.07,.05]},
+       zaterdag:{in:[0,0,0,0,0,0,0,0,.02,.03,.04,.07,.09,.06,.05,.05,.07,.09,.12,.11,.07,.04,.02,.01],uit:[.05,.03,.02,.01,0,0,0,0,.01,.02,.03,.04,.06,.05,.04,.05,.06,.07,.09,.10,.09,.08,.06,.04]}}},
+ onderwijs:{
+  subt:{Kleuteronderwijs:{ratio:13,ms:"6-12"},"Lager onderwijs":{ratio:12,ms:"6-12"},"Secundair onderwijs":{ratio:9,ms:"13-17"},"Hoger onderwijs":{ratio:21,ms:"18-24"}},
+  vpl:2,vpw:2,bez:1.03,
+  ms_leeftijd:{"6-12":{voet:.23,fiets:.29,ov:.08,ab:0,ap:.38},"13-17":{voet:.11,fiets:.47,ov:.26,ab:0,ap:.13},"18-24":{voet:.15,fiets:.34,ov:.31,ab:.12,ap:.06},"wegbreng":{voet:.10,fiets:.12,ov:.01,ab:.68,ap:.09}},
+  ms_lk:{voet:.06,fiets:.23,ov:.07,ab:.61,ap:.02},
+  rit:{week:{in:[0,0,0,0,0,0,0,.10,.69,.04,.03,.01,.03,.04,.01,.02,.01,.01,.02,.01,0,0,0,0],uit:[0,0,0,0,0,0,0,.01,.02,.01,.03,.05,.15,.04,.03,.35,.18,.07,.03,.01,.01,.01,.01,0]},
+       woensdag:{in:[0,0,0,0,0,.01,0,.09,.71,.05,.02,.01,.03,.04,.01,.01,.01,0,.02,.01,0,0,0,0],uit:[0,0,0,0,0,0,0,.01,0,.01,.03,.14,.47,.08,.03,.08,.08,.05,.03,0,.01,.01,0,0]}}},
+ zorg:{
+  subt:{"AZ <200 bedden":{vte:2.64},"AZ 200-299":{vte:2.29},"AZ 300-449":{vte:2.18},"AZ 450+":{vte:2.40},"UZ 450+":{vte:3.99},"CZ <200":{vte:1.63},"Woonzorgcentrum":{vte:0.6}},
+  bezet:0.789,vpb:4,bez:1.03,bez_bz:1.5,aanw_wn:0.58,
+  ms_bz:{voet:[.10,.12,.14,.10,.09,.15,.12,.11,.12],fiets:[.07,.28,.21,.11,.20,.15,.17,.13,.16],ov:[.07,.09,.04,.04,.04,.03,.03,.02,.03],ab:[.46,.39,.44,.46,.47,.45,.45,.50,.47],ap:[.31,.11,.17,.30,.23,.23,.22,.23,.22]},
+  ms:{voet:[.06,.11,.09,.04,.04,.07,.05,.03,.06],fiets:[.13,.33,.25,.30,.22,.18,.18,.18,.21],ov:[.10,.13,.07,.06,.04,.06,.04,.05,.06],ab:[.61,.34,.54,.56,.65,.63,.68,.68,.61],ap:[.05,.05,.03,.03,.03,.04,.03,.03,.03]},
+  rit:{week:{in:[0,0,0,0,.01,.01,.06,.11,.13,.08,.06,.04,.06,.08,.07,.06,.06,.05,.05,.03,.02,.02,.01,0],uit:[0,0,0,0,0,0,.01,.03,.04,.05,.05,.06,.06,.06,.07,.10,.12,.11,.08,.06,.05,.02,.03,.01]},
+       zaterdag:{in:[.01,0,0,0,0,.01,.07,.04,.05,.06,.05,.05,.07,.11,.09,.07,.07,.06,.07,.04,.02,.03,.01,.01],uit:[.01,.01,0,0,0,0,.01,.03,.03,.04,.05,.05,.06,.07,.08,.11,.09,.08,.07,.06,.06,.03,.04,.01]}}}
+};
+const K0=JSON.parse(JSON.stringify(K)); // pristine RLB-defaults voor reset
+let Kdirty=false, kencOpen=false;
+
+const FN={
+ wonen:    {label:"Wonen",eenheid:"woningen",mode:"wonen",rlb:"9.5.1"},
+ kantoren: {label:"Kantoren",eenheid:"m² NVO",mode:"unit",rlb:"9.5.2",worker:true,bez:true},
+ loket:    {label:"Kantoren met loket",eenheid:"m² NVO",mode:"unit",rlb:"9.5.3",worker:true,bez:true},
+ bedrijven:{label:"Bedrijven / industrie",eenheid:"m² BVO",mode:"unit",rlb:"9.5.4",worker:true,vracht:true},
+ winkelen: {label:"Winkelen / detailhandel",eenheid:"m² BVO",mode:"unit",rlb:"9.5.5",worker:true,bez:true,vracht:true},
+ recreatie:{label:"Recreatie / sport / cultuur",eenheid:"bezoekers/dag",mode:"unit",rlb:"9.5.6",bezdirect:true},
+ horeca:   {label:"Horeca",eenheid:"bezoekers/dag",mode:"unit",rlb:"9.5.7",bezdirect:true},
+ onderwijs:{label:"Onderwijs",eenheid:"leerlingen",mode:"unit",rlb:"9.5.8",pupil:true},
+ zorg:     {label:"Gezondheidszorg",eenheid:"bedden",mode:"unit",rlb:"9.5.9",worker:true,bez:true,vracht:true}
+};
+
+// default bouwkosten €/m² BVO (indicatief, BE 2025)
+const RATE0={wonen:1650,kantoren:1550,loket:1550,bedrijven:900,winkelen:1350,recreatie:1900,horeca:1750,onderwijs:1850,zorg:2200};
+// kleur per functie (voor programmaband-kaarten)
+const FCOL={wonen:'#4caf50',kantoren:'#2f80ed',loket:'#2f80ed',bedrijven:'#78909c',winkelen:'#e8500a',recreatie:'#7e57c2',horeca:'#7e57c2',onderwijs:'#26a69a',zorg:'#c0392b'};
+
+// ── Weg-dwarsprofiel: elementtypes (kleur, standaardbreedte m, aanlegkost €/m², klasse) ──
+const ELEM={
+ rijstrook:   {label:'Rijstrook',            c:'#5b6067', w:2.75, cost:110, kl:'rijweg'},
+ busstrook:   {label:'Busstrook',            c:'#8d6e63', w:3.25, cost:120, kl:'rijweg'},
+ fietspad:    {label:'Fietspad',             c:'#c0392b', w:1.75, cost:95,  kl:'fiets'},
+ fietssugg:   {label:'Fietssuggestiestrook', c:'#d98880', w:1.5,  cost:60,  kl:'rijweg'},
+ voetpad:     {label:'Voetpad',              c:'#b0bec5', w:1.8,  cost:85,  kl:'voet'},
+ parkeerstrook:{label:'Parkeerstrook',       c:'#7e57c2', w:2.0,  cost:85,  kl:'parkeren'},
+ middenberm:  {label:'Middenberm',           c:'#66bb6a', w:1.5,  cost:45,  kl:'groen'},
+ groenstrook: {label:'Groenstrook / berm',   c:'#43a047', w:1.5,  cost:40,  kl:'groen'},
+ goot:        {label:'Goot / schrikstrook',  c:'#90a4ae', w:0.4,  cost:70,  kl:'rijweg'}
+};
+const ELEMORDER=['rijstrook','busstrook','fietspad','fietssugg','voetpad','parkeerstrook','middenberm','groenstrook','goot'];
+const KLASSE={rijweg:'Rijweg',fiets:'Fietspad',voet:'Voetpad',parkeren:'Parkeerstrook',groen:'Groen/berm'};
+// standaard weg-layouts (dwarsprofielen, links→rechts)
+const ROADCFG0=[
+ {id:1,name:'Lokale weg 2×1 + fietspad + voetpad',elements:[{t:'voetpad',w:1.8},{t:'fietspad',w:1.75},{t:'rijstrook',w:2.75},{t:'rijstrook',w:2.75},{t:'fietspad',w:1.75},{t:'voetpad',w:1.8}]},
+ {id:2,name:'Woonstraat 2-richting + parkeren',elements:[{t:'voetpad',w:1.5},{t:'parkeerstrook',w:2.0},{t:'rijstrook',w:2.75},{t:'rijstrook',w:2.75},{t:'voetpad',w:1.5}]},
+ {id:3,name:'Fietsstraat (auto te gast)',elements:[{t:'voetpad',w:1.8},{t:'rijstrook',w:4.3},{t:'voetpad',w:1.8}]},
+ {id:4,name:'Gewestweg 2×1 + berm + vrijl. fietspad',elements:[{t:'voetpad',w:1.5},{t:'fietspad',w:2.0},{t:'groenstrook',w:1.5},{t:'rijstrook',w:3.25},{t:'rijstrook',w:3.25},{t:'groenstrook',w:1.5},{t:'fietspad',w:2.0},{t:'voetpad',w:1.5}]}
+];
+
+// ══════════════════════════════════════════════════════════════════
+//  COMPUTE — kern van de RLB-stappenplannen (uit Mober-calculator)
+// ══════════════════════════════════════════════════════════════════
+function gi(){return parseInt(document.getElementById('gebied').value);}
+function dag(){return document.getElementById('dag').value;}
+function msAt(ms,i){return {voet:ms.voet[i],fiets:ms.fiets[i],ov:ms.ov[i],ab:ms.ab[i],ap:ms.ap[i]};}
+function autoMvt(pv,msFr,bezet){return pv*(msFr.ab+msFr.ap)/bezet;}
+
+function compute(r){
+ const i=gi(), f=FN[r.fn], o=Math.max(0,r.omvang)||0;
+ const ovr=k=>r.ovr?r.ovr[k]:undefined;
+ let steps=[], streams=[];
+ let vracht_dag=0, parkFiets=0, parkWnBew=0, parkBz=0;
+
+ if(f.mode==='wonen'){
+  const d=K.wonen;
+  const gezin=d.gezin[r.woningtype]||d.gezin.Gemiddeld;
+  const woningen=o, bewoners=woningen*gezin;
+  const vpp=ovr('vpp')??d.vpp[i];
+  const pvBew=bewoners*vpp;
+  const bezoekers=woningen*(ovr('bezwe')??d.bezoekers_we);
+  const pvBz=bezoekers*2;
+  streams.push({naam:'Bewoners',pv:pvBew,ms:msAt(d.ms_bew,i),bezet:ovr('bezet')??d.bez_gezin[i],rit:d.rit,ritwk:d.ritwk});
+  streams.push({naam:'Bezoekers',pv:pvBz,ms:msAt(d.ms_bz,i),bezet:d.bez_bz[i],rit:d.rit,ritwk:d.ritwk});
+  parkWnBew=woningen*(ovr('autobezit')??d.autobezit[i]);
+  parkBz=woningen*0.1;
+  parkFiets=woningen*(ovr('fietsbezit')??d.fietsbezit[i]);
+ }
+ else if(f.bezdirect){
+  const d=K[r.fn], bz=o;
+  const pv=bz*2;
+  streams.push({naam:'Bezoekers',pv,ms:msAt(d.ms,i),bezet:ovr('bezet')??d.bez_bz,ritD:d.rit[dag()==='zaterdag'?'zaterdag':'week']});
+  const autoMv=autoMvt(bz,msAt(d.ms,i),ovr('bezet')??d.bez_bz);
+  const vbd=ovr('vbd')??d.vbd, ou=ovr('openuren')??d.openuren;
+  parkBz=autoMv*(vbd/ou);
+  parkFiets=bz*msAt(d.ms,i).fiets*(vbd/ou);
+ }
+ else {
+  if(f.worker){
+   let wn=0, aanw, ms, bezet, ritW;
+   if(r.fn==='kantoren'){const d=K.kantoren; wn=o/d.m2fte*d.fteg; aanw=ovr('aanw')??d.aanw; ms=msAt(d.ms,i); bezet=d.bez; ritW=d.rit;}
+   else if(r.fn==='loket'){const d=K.loket; wn=o/100*d.wn100; aanw=ovr('aanw')??d.aanw; ms=msAt(d.ms,i); bezet=d.bez; ritW=d.rit;}
+   else if(r.fn==='bedrijven'){const d=K.bedrijven, s=d.subt[r.sub]; const ha=o*s.nb/10000; wn=ha*s.whha; aanw=ovr('aanw')??0.85; ms=msAt(d.ms,i); bezet=d.bez; ritW=d.rit;}
+   else if(r.fn==='winkelen'){const d=K.winkelen, s=d.subt[r.sub]; wn=o/100*s.wn; aanw=ovr('aanw')??d.aanw_wn; ms=msAt(d.ms,i); bezet=d.bez; ritW=d.rit[dag()==='zaterdag'?'zaterdag':dag()==='vrijdag'?'vrijdag':'week'];}
+   else if(r.fn==='zorg'){const d=K.zorg, s=d.subt[r.sub]; wn=o*s.vte; aanw=ovr('aanw')??d.aanw_wn; ms=msAt(d.ms,i); bezet=d.bez; ritW=d.rit.week;}
+   const aanwWn=wn*aanw, pvWn=aanwWn*(K[r.fn].vpw||2);
+   streams.push({naam:'Werknemers',pv:pvWn,ms,bezet,ritD:ritW});
+   parkWnBew+=autoMvt(aanwWn,ms,bezet);
+   parkFiets+=aanwWn*ms.fiets;
+   r._aanwWn=aanwWn;
+  }
+  if(f.bez){
+   let bzCnt=0, ms, bezet, vbd, ou=11;
+   if(r.fn==='kantoren'){const d=K.kantoren; bzCnt=(r._aanwWn||0)*d.bz_pw; ms=msAt(d.ms,i); bezet=d.bez_bz; vbd=ovr('vbd')??1.5; ou=9;}
+   else if(r.fn==='loket'){const d=K.loket; bzCnt=(r._aanwWn||0)*d.bz_pw; ms=msAt(d.ms,i); bezet=d.bez_bz; vbd=ovr('vbd')??0.5; ou=8;}
+   else if(r.fn==='winkelen'){const d=K.winkelen, s=d.subt[r.sub]; const za=dag()==='zaterdag'; bzCnt=o/100*(za?(s.bzza||s.bz):s.bz); ms=msAt(d.ms,i); bezet=d.bez_bz; vbd=ovr('vbd')??s.vbd; ou=d.openuren;}
+   else if(r.fn==='zorg'){const d=K.zorg; bzCnt=o*d.bezet*1.5; ms=msAt(d.ms_bz,i); bezet=d.bez_bz; vbd=ovr('vbd')??2; ou=12;}
+   const pvBz=bzCnt*2;
+   streams.push({naam:'Bezoekers',pv:pvBz,ms,bezet,ritD:K[r.fn].rit?.[dag()==='zaterdag'?'zaterdag':'week']||K[r.fn].rit});
+   const autoBz=autoMvt(bzCnt,ms,bezet);
+   parkBz+=autoBz*(vbd/ou);
+   parkFiets+=bzCnt*ms.fiets*(vbd/ou);
+  }
+  if(f.pupil){
+   const d=K.onderwijs, s=d.subt[r.sub]; const lln=o, lk=lln/s.ratio;
+   const msL=d.ms_leeftijd[s.ms]; const pvL=lln*d.vpl, pvLk=lk*d.vpw;
+   streams.push({naam:'Leerlingen',pv:pvL,ms:{voet:msL.voet,fiets:msL.fiets,ov:msL.ov,ab:msL.ab,ap:msL.ap},bezet:1.2,ritD:d.rit[dag()==='woensdag'?'woensdag':'week']});
+   streams.push({naam:'Leerkrachten',pv:pvLk,ms:d.ms_lk,bezet:d.bez,ritD:d.rit[dag()==='woensdag'?'woensdag':'week']});
+   parkWnBew+=autoMvt(lk,d.ms_lk,d.bez);
+   parkFiets+=lln*msL.fiets;
+  }
+  if(f.vracht){
+   if(r.fn==='bedrijven'){const s=K.bedrijven.subt[r.sub]; vracht_dag=o/100*s.vr;}
+   else if(r.fn==='winkelen'){const s=K.winkelen.subt[r.sub]; vracht_dag=o/100*s.lev*2;}
+   else if(r.fn==='zorg'){vracht_dag=(ovr('vracht')??0);}
+  }
+ }
+
+ const perMode={voet:0,fiets:0,ov:0,auto_pers:0}; let autoMvDag=0;
+ const hourIn=Array(24).fill(0), hourUit=Array(24).fill(0);
+ const isWk=(dag()==='zaterdag'||dag()==='weekend');
+ streams.forEach(s=>{
+  perMode.voet+=s.pv*s.ms.voet; perMode.fiets+=s.pv*s.ms.fiets; perMode.ov+=s.pv*s.ms.ov;
+  perMode.auto_pers+=s.pv*(s.ms.ab+s.ms.ap);
+  const amv=autoMvt(s.pv,s.ms,s.bezet); autoMvDag+=amv;
+  const rit= s.ritwk&&isWk? s.ritwk : (s.ritD||s.rit||{in:Array(24).fill(1/24),uit:Array(24).fill(1/24)});
+  const rin=rit.in||Array(24).fill(1/24), ruit=rit.uit||Array(24).fill(1/24);
+  for(let h=0;h<24;h++){hourIn[h]+=amv*(rin[h]||0); hourUit[h]+=amv*(ruit[h]||0);}
+ });
+
+ const am=parseInt(document.getElementById('amHour').value), pm=parseInt(document.getElementById('pmHour').value);
+ const amIn=hourIn[am]||0, amUit=hourUit[am]||0, pmIn=hourIn[pm]||0, pmUit=hourUit[pm]||0;
+
+ return {steps,perMode,autoMvDag,vracht_dag,hourIn,hourUit,
+   am:{in:amIn,uit:amUit,tot:amIn+amUit},pm:{in:pmIn,uit:pmUit,tot:pmIn+pmUit},
+   park:{wn:parkWnBew,bz:parkBz,fiets:parkFiets,auto:parkWnBew+parkBz}};
+}
+
+// ══════════════════════════════════════════════════════════════════
+//  STATE + GEO
+// ══════════════════════════════════════════════════════════════════
+const ZTYPES={prive:{label:"Privé ruimte",c:"#4caf50"},publiek:{label:"Publieke ruimte",c:"#26a69a"},weg:{label:"Wegruimte",c:"#78909c"},park:{label:"Parkeren",c:"#7e57c2"}};
+let map, drawnItems, buildings=[], zones=[], bid=1, zid=1, pendingCat=null, drawHandler=null;
+let roads=[], rdid=1, roadLayer=null, drawShape='polygon';
+let gridLayer=null, snapMarker=null, facadeLayer=null, showFacades=false;
+const grid={on:false, snap:true, angle:0, size:20, origin:null};
+let roadConfigs=ROADCFG0.map(c=>({id:c.id,name:c.name,elements:c.elements.map(e=>({...e}))}));
+let rcid=roadConfigs.length+1;
+const LS='masterplan_designer_v1';
+
+function polyAreaM2(latlngs){
+ const R=6378137; let a=0; const n=latlngs.length; if(n<3)return 0;
+ const rad=d=>d*Math.PI/180;
+ for(let k=0;k<n;k++){const p1=latlngs[k],p2=latlngs[(k+1)%n];
+  a+=rad(p2.lng-p1.lng)*(2+Math.sin(rad(p1.lat))+Math.sin(rad(p2.lat)));}
+ return Math.abs(a*R*R/2);
+}
+function centroid(latlngs){let x=0,y=0;latlngs.forEach(p=>{x+=p.lat;y+=p.lng});return [x/latlngs.length,y/latlngs.length];}
+function latlngsOf(layer){return layer.getLatLngs()[0].map(p=>({lat:p.lat,lng:p.lng}));}
+function lineOf(layer){return layer.getLatLngs().map(p=>({lat:p.lat,lng:p.lng}));}
+function haversine(a,b){const R=6371000,rad=x=>x*Math.PI/180;const dLat=rad(b.lat-a.lat),dLng=rad(b.lng-a.lng);const s=Math.sin(dLat/2)**2+Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dLng/2)**2;return 2*R*Math.asin(Math.sqrt(s));}
+function roadLengthM(line){let d=0;for(let i=1;i<line.length;i++)d+=haversine(line[i-1],line[i]);return d;}
+function configById(id){return roadConfigs.find(c=>c.id===id)||null;}
+function configWidth(els){return (els||[]).reduce((s,e)=>s+(+e.w||0),0);}
+function metersPerPixel(lat,zoom){return 40075016.686*Math.cos(lat*Math.PI/180)/Math.pow(2,zoom+8);}
+function pxForWidth(w,lat){return Math.max(2,w/metersPerPixel(lat,map.getZoom()));}
+
+// ══════════════════════════════════════════════════════════════════
+//  ACHTERGRONDKAARTEN
+//  maxNativeZoom = diepste zoom waarop de server tegels heeft; Leaflet
+//  schaalt daarboven op i.p.v. een leeg vlak te tonen (zonder dit ging
+//  de kaart blanco zodra je voorbij z19 zoomde om te tekenen).
+// ══════════════════════════════════════════════════════════════════
+const VL_WMTS=(svc,layer,style)=>'https://geo.api.vlaanderen.be/'+svc+
+  '/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER='+layer+
+  '&STYLE='+style+'&FORMAT=image/png&TILEMATRIXSET=GoogleMapsVL'+
+  '&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}';
+const VL_ATTR='© Digitaal Vlaanderen';
+// Alle ondergronden werken zonder API-sleutel (de tool staat publiek online).
+// Let op: géén tile.openstreetmap.org — die vrijwilligersservers blokkeren
+// apps die niet aan hun tile usage policy voldoen (403 "Access blocked").
+// Buiten Vlaanderen gebruiken we daarom Esri als ondergrond.
+const ESRI=s=>'https://server.arcgisonline.com/ArcGIS/rest/services/'+s+'/MapServer/tile/{z}/{y}/{x}';
+const BASE_DEFS={
+ grb:      {label:'GRB (Vlaanderen)',    url:VL_WMTS('GRB','grb_bsk','default'),       nat:21, attr:VL_ATTR},
+ grbgrijs: {label:'GRB grijs',           url:VL_WMTS('GRB','grb_bsk_grijs','default'), nat:21, attr:VL_ATTR},
+ ortho:    {label:'Luchtfoto Vlaanderen',url:VL_WMTS('OMWRGBMRVL','omwrgbmrvl',''),    nat:21, attr:VL_ATTR},
+ street:   {label:'Straatkaart wereld',  url:ESRI('World_Street_Map'), nat:19, attr:'Esri, HERE, Garmin, © OpenStreetMap contributors'},
+ light:    {label:'Lichtgrijs wereld',   url:ESRI('Canvas/World_Light_Gray_Base'), nat:16, attr:'Esri, HERE, Garmin, © OpenStreetMap contributors'},
+ topo:     {label:'Topografisch wereld', url:ESRI('World_Topo_Map'), nat:19, attr:'Esri, HERE, Garmin, © OpenStreetMap contributors'},
+ esri:     {label:'Luchtfoto wereld',    url:ESRI('World_Imagery'), nat:19, attr:'Esri, Maxar, Earthstar Geographics'}
+};
+function baseUrl(d){return d.url;}
+const LS_BASE=LS+'_basemap';
+// standaard: topografische kaart; een eerder gekozen ondergrond blijft bewaard
+let baseKey=(function(){try{return BASE_DEFS[localStorage.getItem(LS_BASE)]?localStorage.getItem(LS_BASE):'topo';}catch(e){return 'topo';}})();
+// 3D-ondergrond: eigen keuze, want de 3D-weergave vraagt z 17-19 en de Esri-straat- en topokaarten zijn daar
+// buiten de grote steden vaak leeg (effen tegel). 'automatisch' = luchtfoto Vlaanderen, elders de Esri-luchtfoto.
+const LS_BASE3D=LS+'_basemap3d';
+let base3D=(function(){try{return localStorage.getItem(LS_BASE3D)||'auto';}catch(e){return 'auto';}})();
+function setBase3D(v){base3D=v;try{localStorage.setItem(LS_BASE3D,v);}catch(e){}render3D();}
+function inVlaanderen(lat,lng){return lat>50.68&&lat<51.51&&lng>2.54&&lng<5.92;}
+function key3D(z,x,y){
+ if(base3D==='kaart')return baseKey;
+ if(base3D!=='auto'&&BASE_DEFS[base3D])return base3D;
+ const n=Math.pow(2,z), lng=(x+0.5)/n*360-180, t=Math.PI-2*Math.PI*(y+0.5)/n;
+ const lat=180/Math.PI*Math.atan(0.5*(Math.exp(t)-Math.exp(-t)));
+ return inVlaanderen(lat,lng)?'ortho':'esri';}
+// de 3D-weergave vraagt altijd z ≤ 19, dus binnen bereik van elke bron
+function tileUrl3D(z,x,y){const d=BASE_DEFS[key3D(z,x,y)]||BASE_DEFS.grb;
+ return baseUrl(d).replace('{z}',z).replace('{x}',x).replace('{y}',y);}
+
+let baseTiles={};
+
+function initMap(){
+ map=L.map('map',{zoomControl:true,maxZoom:22}).setView([51.05,4.48],14);
+ const baseLayers={};
+ Object.keys(BASE_DEFS).forEach(k=>{const d=BASE_DEFS[k];
+  const o={maxZoom:22,maxNativeZoom:d.nat,attribution:d.attr,_key:k};
+  if(d.size===512){o.tileSize=512;o.zoomOffset=-1;}   // voor bronnen met 512px-tegels
+  baseTiles[k]=L.tileLayer(baseUrl(d),o);
+  baseLayers[d.label]=baseTiles[k];});
+ baseTiles[baseKey].addTo(map);
+ L.control.layers(baseLayers,null,{position:'topright'}).addTo(map);
+ map.on('baselayerchange',e=>{const k=e.layer.options._key;if(!k)return;
+  baseKey=k;try{localStorage.setItem(LS_BASE,k);}catch(err){}
+  if(typeof render3D==='function')render3D();});
+ map.createPane('gridpane'); map.getPane('gridpane').style.zIndex=250; map.getPane('gridpane').style.pointerEvents='none';
+ gridLayer=L.layerGroup().addTo(map);
+ facadeLayer=L.layerGroup().addTo(map);
+ map.createPane('roadpane'); map.getPane('roadpane').style.zIndex=350;
+ roadLayer=L.layerGroup().addTo(map);
+ map.on('moveend zoomend',drawGrid);
+ map.on('zoomend',drawFacades);
+ drawnItems=new L.FeatureGroup().addTo(map);
+ L.Control.geocoder({defaultMarkGeocode:false,placeholder:'Zoek locatie…'})
+   .on('markgeocode',e=>map.fitBounds(e.geocode.bbox)).addTo(map);
+ const dc=new L.Control.Draw({draw:false,edit:{featureGroup:drawnItems,edit:{},remove:true}});
+ map.addControl(dc);
+ map.on(L.Draw.Event.CREATED,e=>{if(pendingCat==='road')addRoad(e.layer);else addPolygon(e.layer,pendingCat);cancelDraw();});
+ map.on('draw:edited',e=>{e.layers.eachLayer(syncLayer);recompute();});
+ map.on('draw:deleted',e=>{e.layers.eachLayer(removeLayer);recompute();});
+ map.on('zoomend',updateRibbons);
+}
+
+function styleFor(cat){
+ if(cat==='building')return {color:'#b23c00',weight:2,fillColor:'#e8500a',fillOpacity:.55};
+ const z=ZTYPES[cat];return {color:z.c,weight:2,fillColor:z.c,fillOpacity:.28,dashArray:'4 3'};
+}
+function setShape(mode,el){drawShape=mode;document.querySelectorAll('.shapetog button').forEach(b=>b.classList.remove('active'));if(el)el.classList.add('active');}
+function startDraw(cat,el){
+ cancelDraw();
+ pendingCat=cat;
+ document.querySelectorAll('.drawbtn').forEach(b=>b.classList.remove('active'));
+ if(el)el.classList.add('active');
+ const opt={shapeOptions:styleFor(cat)};
+ drawHandler = drawShape==='rectangle'
+   ? new L.Draw.Rectangle(map,opt)
+   : new L.Draw.Polygon(map,{...opt,allowIntersection:false,showArea:false});
+ drawHandler.enable(); startSnapPreview();
+}
+function startRoad(el){
+ cancelDraw();
+ pendingCat='road';
+ document.querySelectorAll('.drawbtn').forEach(b=>b.classList.remove('active'));
+ if(el)el.classList.add('active');
+ drawHandler=new L.Draw.Polyline(map,{shapeOptions:{color:'#37474f',weight:3,opacity:.9}});
+ drawHandler.enable(); startSnapPreview();
+}
+function cancelDraw(){if(drawHandler){drawHandler.disable();drawHandler=null;}pendingCat=null;stopSnapPreview();document.querySelectorAll('.drawbtn').forEach(b=>b.classList.remove('active'));}
+
+// ── ROTEERBAAR RASTER + vastklikken ──
+function ensureGridOrigin(){if(!grid.origin&&map){const c=map.getCenter();grid.origin={lat:c.lat,lng:c.lng};}}
+function gridBasis(){ensureGridOrigin();const o=grid.origin,a=grid.angle*Math.PI/180;
+ return {o,ca:Math.cos(a),sa:Math.sin(a),S:Math.max(2,grid.size),kx:111320*Math.cos(o.lat*Math.PI/180),ky:111320};}
+function snapLatLng(ll){const {o,ca,sa,S,kx,ky}=gridBasis();
+ const x=(ll.lng-o.lng)*kx,y=(ll.lat-o.lat)*ky;
+ let u=x*ca+y*sa, v=-x*sa+y*ca;                 // wereld → rasterlokaal (rotatie −a)
+ u=Math.round(u/S)*S; v=Math.round(v/S)*S;      // klik op dichtstbijzijnde knoop
+ const x2=u*ca-v*sa,y2=u*sa+v*ca;               // terug → wereld
+ return L.latLng(o.lat+y2/ky, o.lng+x2/kx);}
+function drawGrid(){
+ if(!gridLayer)return; gridLayer.clearLayers();
+ if(!grid.on||!map)return;
+ const {o,ca,sa,S,kx,ky}=gridBasis();
+ const b=map.getBounds().pad(0.15);
+ const cs=[b.getNorthWest(),b.getNorthEast(),b.getSouthEast(),b.getSouthWest()].map(ll=>{
+   const x=(ll.lng-o.lng)*kx,y=(ll.lat-o.lat)*ky; return {u:x*ca+y*sa, v:-x*sa+y*ca};});
+ const uMin=Math.min(...cs.map(c=>c.u)),uMax=Math.max(...cs.map(c=>c.u)),vMin=Math.min(...cs.map(c=>c.v)),vMax=Math.max(...cs.map(c=>c.v));
+ if((uMax-uMin)/S>500||(vMax-vMin)/S>500)return; // te ver uitgezoomd
+ const toLL=(u,v)=>{const x=u*ca-v*sa,y=u*sa+v*ca;return [o.lat+y/ky,o.lng+x/kx];};
+ const segs=[];
+ for(let i=Math.floor(uMin/S);i<=Math.ceil(uMax/S);i++)segs.push([toLL(i*S,vMin),toLL(i*S,vMax)]);
+ for(let j=Math.floor(vMin/S);j<=Math.ceil(vMax/S);j++)segs.push([toLL(uMin,j*S),toLL(uMax,j*S)]);
+ segs.forEach(s=>L.polyline(s,{pane:'gridpane',color:'#4a6a8a',weight:0.7,opacity:0.5,interactive:false}).addTo(gridLayer));
+}
+function toggleGrid(el){grid.on=el.checked;if(grid.on)ensureGridOrigin();drawGrid();save();}
+function setGridSnap(el){grid.snap=el.checked;save();}
+function setGridSize(v){grid.size=Math.max(2,parseFloat(v)||20);drawGrid();save();}
+function setGridAngle(v){grid.angle=parseFloat(v)||0;const e=document.getElementById('grid_angle_v');if(e)e.textContent=Math.round(grid.angle)+'°';drawGrid();save();}
+function resetGridOrigin(){if(map){const c=map.getCenter();grid.origin={lat:c.lat,lng:c.lng};}drawGrid();save();}
+function startSnapPreview(){if(grid.on&&grid.snap&&map)map.on('mousemove',snapPreviewMove);}
+function stopSnapPreview(){if(map)map.off('mousemove',snapPreviewMove);if(snapMarker){map.removeLayer(snapMarker);snapMarker=null;}}
+function snapPreviewMove(e){const s=snapLatLng(e.latlng);
+ if(!snapMarker)snapMarker=L.circleMarker(s,{pane:'gridpane',radius:5,color:'#e8500a',weight:2,fillColor:'#fff',fillOpacity:1,interactive:false}).addTo(map);
+ else snapMarker.setLatLng(s);}
+
+// ── gevelmaten: lengte van elke gevel (footprint-rand) op de kaart ──
+function toggleFacades(el){showFacades=el.checked;drawFacades();save();}
+function drawFacades(){
+ if(!facadeLayer)return; facadeLayer.clearLayers();
+ if(!showFacades||!map)return;
+ buildings.forEach(b=>{const ll=b.ll||[], n=ll.length;
+   for(let i=0;i<n;i++){const A=ll[i],B=ll[(i+1)%n]; const len=haversine(A,B); if(len<0.6)continue;
+     const mid=[(A.lat+B.lat)/2,(A.lng+B.lng)/2];
+     const pa=map.latLngToLayerPoint(A), pb=map.latLngToLayerPoint(B);
+     let ang=Math.atan2(pb.y-pa.y,pb.x-pa.x)*180/Math.PI; if(ang>90)ang-=180; else if(ang<-90)ang+=180;
+     const lab=len<10?len.toFixed(1):Math.round(len);
+     const icon=L.divIcon({className:'facade-dim',iconSize:[0,0],html:`<div class="fd-lbl" style="transform:translate(-50%,-50%) rotate(${ang.toFixed(1)}deg)">${lab} m</div>`});
+     L.marker(mid,{icon,interactive:false,keyboard:false}).addTo(facadeLayer);
+   }});
+}
+
+// ── roads ──
+function addRoad(polyline){
+ let line=lineOf(polyline); if(line.length<2)return;
+ if(grid.on&&grid.snap){line=line.map(p=>{const s=snapLatLng(p);return{lat:s.lat,lng:s.lng};});polyline.setLatLngs(line.map(p=>[p.lat,p.lng]));}
+ const nid=rdid++, cfg=roadConfigs[0];
+ const road={id:nid,name:'Weg '+nid,line,configId:cfg?cfg.id:null,layer:polyline,ribbon:null};
+ polyline._mpRef={kind:'r',id:nid};
+ polyline.setStyle({color:'#263238',weight:2,opacity:.9,dashArray:'6 5'});
+ drawnItems.addLayer(polyline);
+ roads.push(road);
+ buildRibbon(road);
+ recompute();
+}
+function buildRibbon(road){
+ const cfg=configById(road.configId); road.width=cfg?configWidth(cfg.elements):6;
+ const lat=road.line[0].lat, px=pxForWidth(road.width,lat);
+ if(road.ribbon){road.ribbon.setLatLngs(road.line);road.ribbon.setStyle({weight:px});}
+ else{road.ribbon=L.polyline(road.line,{pane:'roadpane',color:'#9aa4ab',weight:px,opacity:.7,lineCap:'butt',lineJoin:'round'});road.ribbon.addTo(roadLayer);}
+ road.ribbon.bindTooltip(`${esc(road.name)} · ${fmt1(road.width)} m breed`,{sticky:true});
+}
+function updateRibbons(){if(!map)return;roads.forEach(r=>{if(r.ribbon){r.ribbon.setStyle({weight:pxForWidth(r.width||6,r.line[0].lat)});}});}
+function delRoad(id){const rd=roads.find(x=>x.id===id);if(rd){drawnItems.removeLayer(rd.layer);if(rd.ribbon)roadLayer.removeLayer(rd.ribbon);}roads=roads.filter(x=>x.id!==id);recompute();}
+function zoomRoadTo(id){const rd=roads.find(x=>x.id===id);if(rd)map.fitBounds(rd.layer.getBounds(),{maxZoom:19,padding:[40,40]});}
+function setRoadName(id,v){const rd=roads.find(x=>x.id===id);if(rd){rd.name=v;if(rd.ribbon)rd.ribbon.setTooltipContent(`${esc(v)} · ${fmt1(rd.width)} m breed`);save();}}
+function setRoadConfig(id,cfgId){const rd=roads.find(x=>x.id===id);if(rd){rd.configId=parseInt(cfgId);buildRibbon(rd);recompute();}}
+
+function addPolygon(layer,cat){
+ let ll=latlngsOf(layer);
+ if(grid.on&&grid.snap){ll=ll.map(p=>{const s=snapLatLng(p);return{lat:s.lat,lng:s.lng};});layer.setLatLngs(ll.map(p=>[p.lat,p.lng]));}
+ const area=polyAreaM2(ll);
+ drawnItems.addLayer(layer);
+ if(cat==='building'){
+  const nid=bid++;
+  const b={id:nid,layer,name:'Gebouw '+nid,ll,area,ugLevels:0,
+    bands:[{fn:'wonen',woningtype:'Eengezinswoning',floors:3,dwSize:95,sub:null,driver:0}]};
+  layer._mpRef={kind:'b',id:b.id}; buildings.push(b);
+ } else {
+  const z={id:zid++,layer,cat,ll,area}; layer._mpRef={kind:'z',id:z.id}; zones.push(z);
+ }
+ recompute();
+}
+function syncLayer(layer){
+ const ref=layer._mpRef; if(!ref)return;
+ const doSnap=grid.on&&grid.snap;
+ if(ref.kind==='r'){if(doSnap)layer.setLatLngs(lineOf(layer).map(p=>{const s=snapLatLng(p);return[s.lat,s.lng];}));
+   const rd=roads.find(x=>x.id===ref.id);if(rd){rd.line=lineOf(layer);buildRibbon(rd);}return;}
+ if(doSnap)layer.setLatLngs(latlngsOf(layer).map(p=>{const s=snapLatLng(p);return[s.lat,s.lng];}));
+ const ll=latlngsOf(layer), area=polyAreaM2(ll);
+ if(ref.kind==='b'){const b=buildings.find(x=>x.id===ref.id);if(b){b.ll=ll;b.area=area;}}
+ else{const z=zones.find(x=>x.id===ref.id);if(z){z.ll=ll;z.area=area;}}
+}
+function removeLayer(layer){
+ const ref=layer._mpRef; if(!ref)return;
+ if(ref.kind==='r'){const rd=roads.find(x=>x.id===ref.id);if(rd&&rd.ribbon)roadLayer.removeLayer(rd.ribbon);roads=roads.filter(x=>x.id!==ref.id);return;}
+ if(ref.kind==='b')buildings=buildings.filter(x=>x.id!==ref.id);
+ else zones=zones.filter(x=>x.id!==ref.id);
+}
+function delBuilding(id){const b=buildings.find(x=>x.id===id);if(b)drawnItems.removeLayer(b.layer);buildings=buildings.filter(x=>x.id!==id);recompute();}
+function zoomTo(id){const b=buildings.find(x=>x.id===id);if(b)map.fitBounds(b.layer.getBounds(),{maxZoom:19,padding:[40,40]});}
+
+// ── cross-section diagram + road list ──
+function crossSectionHTML(els,small){
+ const tot=configWidth(els)||1;
+ const segs=(els||[]).map(e=>{const d=ELEM[e.t]||{c:'#999',label:e.t};const pct=(+e.w||0)/tot*100;
+   return `<div class="seg" style="flex:0 0 ${pct}%;background:${d.c}" title="${d.label} · ${fmt1(e.w)} m">${(!small&&pct>9)?fmt1(e.w):''}</div>`;}).join('');
+ return `<div class="xsec${small?' small':''}">${segs}</div>`;
+}
+function renderRoads(){
+ const host=document.getElementById('roads'); if(!host)return; host.innerHTML='';
+ if(!roads.length){host.innerHTML='<div class="empty">Nog geen wegen — kies “Weg (aslijn)” en teken de as.</div>';return;}
+ roads.forEach(rd=>{const cfg=configById(rd.configId), L=rd._len!=null?rd._len:roadLengthM(rd.line), w=rd._w!=null?rd._w:(cfg?configWidth(cfg.elements):0), area=rd._area!=null?rd._area:L*w;
+  const card=document.createElement('div'); card.className='roadcard';
+  card.innerHTML=`
+   <div class="ct">
+     <div class="nm"><input value="${esc(rd.name)}" oninput="setRoadName(${rd.id},this.value)"></div>
+     <button class="btn sm" onclick="zoomRoadTo(${rd.id})" title="Zoom">⤢</button>
+     <button class="btn sm dnger" onclick="delRoad(${rd.id})" title="Verwijder">✕</button>
+   </div>
+   <label style="margin-top:6px">Weglayout (dwarsprofiel)</label>
+   <select onchange="setRoadConfig(${rd.id},this.value)">${roadConfigs.map(c=>`<option value="${c.id}"${c.id===rd.configId?' selected':''}>${esc(c.name)}</option>`).join('')}</select>
+   ${cfg?crossSectionHTML(cfg.elements):''}
+   <div class="meta">Lengte ${fmt0(L)} m · breedte ${fmt1(w)} m · oppervlak ${fmt0(area)} m²</div>`;
+  host.appendChild(card);
+ });
+}
+
+// ── road-layout config editor (modal) ──
+function findCfg(id){return roadConfigs.find(c=>c.id===id);}
+function openCfg(){renderCfg();document.getElementById('cfgmodal').classList.add('open');}
+function closeCfg(){document.getElementById('cfgmodal').classList.remove('open');}
+function renderCfg(){
+ document.getElementById('cfglist').innerHTML=roadConfigs.map(c=>`
+  <div class="cfgcard">
+    <div class="ct">
+      <input value="${esc(c.name)}" style="font-weight:700;flex:1" oninput="setCfgName(${c.id},this.value)">
+      <span class="meta" style="white-space:nowrap">tot. ${fmt1(configWidth(c.elements))} m</span>
+      <button class="btn sm" onclick="dupCfg(${c.id})" title="Dupliceer">⎘</button>
+      <button class="btn sm dnger" onclick="delCfg(${c.id})" title="Verwijder">✕</button>
+    </div>
+    ${crossSectionHTML(c.elements)}
+    <div>${c.elements.map((e,i)=>elemRow(c.id,e,i)).join('')}</div>
+    <button class="btn sm" style="margin-top:6px" onclick="addElem(${c.id})">+ element</button>
+  </div>`).join('');
+}
+function elemRow(cid,e,i){const d=ELEM[e.t]||{};
+ return `<div class="elem-row">
+   <span class="sw" style="background:${d.c||'#999'}"></span>
+   <select onchange="setElem(${cid},${i},'t',this.value)">${ELEMORDER.map(k=>`<option value="${k}"${k===e.t?' selected':''}>${ELEM[k].label}</option>`).join('')}</select>
+   <input type="number" step="0.05" min="0" value="${e.w}" onchange="setElem(${cid},${i},'w',this.value)" title="breedte (m)">
+   <button class="miniib" onclick="moveElem(${cid},${i},-1)" title="omhoog">↑</button>
+   <button class="miniib" onclick="moveElem(${cid},${i},1)" title="omlaag">↓</button>
+   <button class="miniib" onclick="delElem(${cid},${i})" title="verwijder">×</button>
+ </div>`;
+}
+function setCfgName(id,v){const c=findCfg(id);if(c){c.name=v;refreshRoadsAfterCfg();}}
+function addElem(id){findCfg(id).elements.push({t:'rijstrook',w:ELEM.rijstrook.w});cfgChanged();}
+function delElem(id,i){findCfg(id).elements.splice(i,1);cfgChanged();}
+function moveElem(id,i,dir){const c=findCfg(id),j=i+dir;if(j<0||j>=c.elements.length)return;const t=c.elements[i];c.elements[i]=c.elements[j];c.elements[j]=t;cfgChanged();}
+function setElem(id,i,f,v){const e=findCfg(id).elements[i];if(f==='t')e.t=v;else e.w=parseFloat(v)||0;cfgChanged();}
+function addConfig(){roadConfigs.push({id:rcid++,name:'Nieuwe layout',elements:[{t:'voetpad',w:1.8},{t:'rijstrook',w:2.75},{t:'rijstrook',w:2.75},{t:'voetpad',w:1.8}]});cfgChanged();}
+function dupCfg(id){const c=findCfg(id);roadConfigs.push({id:rcid++,name:c.name+' (kopie)',elements:c.elements.map(e=>({...e}))});cfgChanged();}
+function delCfg(id){if(roadConfigs.length<=1){alert('Minstens één layout vereist.');return;}roadConfigs=roadConfigs.filter(c=>c.id!==id);roads.forEach(rd=>{if(!configById(rd.configId))rd.configId=roadConfigs[0].id;});cfgChanged();}
+function cfgChanged(){renderCfg();refreshRoadsAfterCfg();}
+function refreshRoadsAfterCfg(){roads.forEach(rd=>buildRibbon(rd));recompute();}
+
+// ══════════════════════════════════════════════════════════════════
+//  KENCIJFERS-EDITOR — alle RLB-basisparameters listen & configureren
+// ══════════════════════════════════════════════════════════════════
+const LBL={
+ gezin:'Gezinsgrootte per woningtype', vpp:'Verplaatsingen per persoon/dag',
+ ms_bew:'Modal split bewoners', ms_bz:'Modal split bezoekers', bez_gezin:'Autobezetting bewoners',
+ bez_bz:'Autobezetting bezoekers', autobezit:'Autobezit per gezin', fietsbezit:'Fietsbezit per gezin',
+ bezoekers_we:'Bezoekers per woning/dag', rit:'Ritdistributie', ritwk:'Ritdistributie weekend',
+ m2fte:'m² NVO per FTE', fteg:'FTE-graad (FTEg)', brutonetto:'Bruto→netto factor', aanw:'Aanwezigheidsgraad',
+ vpw:'Verplaatsingen per werknemer/dag', ms:'Modal split', bez:'Autobezetting werknemer/bediende',
+ bz_pw:'Bezoekers per werknemer', wn100:'Werknemers per 100 m²', aanw_wn:'Aanwezigheidsgraad werknemers',
+ openuren:'Openingsuren', vbd:'Verblijfsduur (u)', subt:'Subtypes',
+ vpl:'Verplaatsingen per leerling/dag', ms_leeftijd:'Modal split per leeftijd', ms_lk:'Modal split leerkrachten',
+ bezet:'Bezettingsgraad bedden', vpb:'Verplaatsingen daghospitalisatie',
+ voet:'te voet', fiets:'fiets', ov:'OV', ab:'auto (bestuurder)', ap:'auto (passagier)',
+ whha:'werkenden/ha', nb:'netto/bruto', vr:'vracht bew./100m²', bz:'bezoekers/100m² (wkdg)', bzza:'bezoekers/100m² (zat)',
+ wn:'werknemers/100m²', lev:'leveringen/100m²', ratio:'leerling/leerkracht', vte:'VTE per bed'
+};
+const MSKEYS=['voet','fiets','ov','ab','ap'];
+const isMsArr=v=>v&&typeof v==='object'&&Array.isArray(v.voet);
+const isMsScalar=v=>v&&typeof v==='object'&&typeof v.voet==='number';
+const isMsMap=v=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.values(v).every(isMsScalar);
+const isNumMap=v=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.values(v).every(x=>typeof x==='number');
+const isRitFlat=v=>v&&Array.isArray(v.in)&&Array.isArray(v.uit);
+const isRitNested=v=>v&&typeof v==='object'&&!v.in&&Object.values(v).some(isRitFlat);
+
+function setKv(path,val){const p=path.split('/');let o=K;for(let i=0;i<p.length-1;i++)o=o[p[i]];o[p[p.length-1]]=parseFloat(val)||0;Kdirty=true;recompute();refreshKencSums();}
+function setKrit(path,csv){const p=path.split('/');let o=K;for(let i=0;i<p.length-1;i++)o=o[p[i]];
+ const arr=csv.split(/[,;\s]+/).filter(s=>s!=='').map(Number);o[p[p.length-1]]=arr;Kdirty=true;recompute();}
+function refreshKencSums(){document.querySelectorAll('.mssum').forEach(el=>{const ks=el.dataset.keys.split(',');let s=0;ks.forEach(id=>{const inp=document.getElementById(id);if(inp)s+=parseFloat(inp.value)||0;});el.textContent='Σ '+fmt1(s);el.style.color=Math.abs(s-1)>0.02?'#c0392b':'var(--acc)';});}
+
+function numField(path,label,val){return `<div class="pfield"><label>${label}</label><input type="number" step="any" value="${val}" onchange="setKv('${path}',this.value)"></div>`;}
+function msArrField(fk,key,v,i){
+ const ids=MSKEYS.map(k=>`kc_${fk}_${key}_${k}`);
+ const inputs=MSKEYS.map((k,n)=>`<div><label>${LBL[k]}</label><input id="${ids[n]}" type="number" step="any" value="${v[k][i]}" onchange="setKv('${fk}/${key}/${k}/${i}',this.value)"></div>`).join('');
+ return `<div class="pgroup"><div class="pg-h">${LBL[key]||key} <span class="tag">gebiedstype</span> <span class="mssum" data-keys="${ids.join(',')}"></span></div><div class="msgrid">${inputs}</div></div>`;
+}
+function msScalarField(fk,key,v){
+ const ids=MSKEYS.map(k=>`kc_${fk}_${key}_${k}`);
+ const inputs=MSKEYS.map((k,n)=>`<div><label>${LBL[k]}</label><input id="${ids[n]}" type="number" step="any" value="${v[k]}" onchange="setKv('${fk}/${key}/${k}',this.value)"></div>`).join('');
+ return `<div class="pgroup"><div class="pg-h">${LBL[key]||key} <span class="mssum" data-keys="${ids.join(',')}"></span></div><div class="msgrid">${inputs}</div></div>`;
+}
+function msMapField(fk,key,v){
+ let h=`<div class="pgroup"><div class="pg-h">${LBL[key]||key}</div>`;
+ Object.keys(v).forEach(age=>{const ids=MSKEYS.map(k=>`kc_${fk}_${key}_${age}_${k}`);
+   h+=`<div class="pg-sub">${age}</div><div class="msgrid">`+MSKEYS.map((k,n)=>`<div><label>${LBL[k]}</label><input id="${ids[n]}" type="number" step="any" value="${v[age][k]}" onchange="setKv('${fk}/${key}/${age}/${k}',this.value)"></div>`).join('')+`</div>`;});
+ return h+`</div>`;
+}
+function numMapField(fk,key,v){
+ const inputs=Object.keys(v).map(t=>`<div class="pfield"><label>${t}</label><input type="number" step="any" value="${v[t]}" onchange="setKv('${fk}/${key}/${t}',this.value)"></div>`).join('');
+ return `<div class="pgroup"><div class="pg-h">${LBL[key]||key}</div><div class="pgrid">${inputs}</div></div>`;
+}
+function subtField(fk,v){
+ const names=Object.keys(v), cols=Object.keys(v[names[0]]);
+ let h=`<div class="pgroup"><div class="pg-h">Subtypes</div><div style="overflow-x:auto"><table class="mini kctab"><tr><th>subtype</th>${cols.map(c=>`<th>${LBL[c]||c}</th>`).join('')}</tr>`;
+ names.forEach(nm=>{h+=`<tr><td>${nm}</td>${cols.map(c=>`<td><input type="number" step="any" value="${v[nm][c]}" onchange="setKv('${fk}/subt/${nm}/${c}',this.value)"></td>`).join('')}</tr>`;});
+ return h+`</table></div></div>`;
+}
+function ritField(fk,key,v){
+ const one=(path,r)=>`<div class="ritrow"><label>aankomst (in)</label><textarea rows="2" onchange="setKrit('${path}/in',this.value)">${r.in.join(', ')}</textarea>
+   <label>vertrek (uit)</label><textarea rows="2" onchange="setKrit('${path}/uit',this.value)">${r.uit.join(', ')}</textarea></div>`;
+ let inner='';
+ if(isRitFlat(v)) inner=one(`${fk}/${key}`,v);
+ else Object.keys(v).forEach(day=>{inner+=`<div class="pg-sub">${day}</div>`+one(`${fk}/${key}/${day}`,v[day]);});
+ return `<details class="help"><summary>${LBL[key]||key} (24-uursverdeling, fracties)</summary>${inner}</details>`;
+}
+function fnParamsHTML(fk){
+ const o=K[fk], i=gi(); let h='';
+ Object.keys(o).forEach(key=>{const v=o[key];
+  if(typeof v==='number') h+=numField(fk+'/'+key,LBL[key]||key,v);
+  else if(Array.isArray(v)&&v.length===9) h+=numField(fk+'/'+key+'/'+i,(LBL[key]||key)+' — gebiedstype',v[i]);
+  else if(isMsArr(v)) h+=msArrField(fk,key,v,i);
+  else if(key==='subt') h+=subtField(fk,v);
+  else if(isMsMap(v)) h+=msMapField(fk,key,v);
+  else if(isMsScalar(v)) h+=msScalarField(fk,key,v);
+  else if(isRitFlat(v)||isRitNested(v)) h+=ritField(fk,key,v);
+  else if(isNumMap(v)) h+=numMapField(fk,key,v);
+ });
+ return `<div class="pfields">${h}</div>`;
+}
+function openKenc(){kencOpen=true;renderKenc();document.getElementById('kencmodal').classList.add('open');}
+function closeKenc(){kencOpen=false;document.getElementById('kencmodal').classList.remove('open');}
+function renderKenc(){
+ if(!kencOpen)return;
+ document.getElementById('kenc-geb').textContent=GEBIEDEN[gi()];
+ document.getElementById('kenclist').innerHTML=Object.keys(FN).map(fk=>`
+   <details class="kfn"><summary>${FN[fk].label} <span class="foot-note">(RLB ${FN[fk].rlb})</span></summary>${fnParamsHTML(fk)}</details>`).join('');
+ setTimeout(refreshKencSums,0);
+}
+function resetKenc(){if(!confirm('Alle kencijfers terugzetten naar RLB-standaard?'))return;K=JSON.parse(JSON.stringify(K0));Kdirty=false;renderKenc();recompute();}
+
+// ── band → RLB-rij (omvang in juiste eenheid) ──
+function bandRow(b,band){
+ const gfa=b.area*(band.floors||0);
+ const r={fn:band.fn,sub:band.sub,woningtype:band.woningtype||'Eengezinswoning',ovr:{},omvang:0,_gfa:gfa};
+ if(band.fn==='wonen') r.omvang = band.dwSize>0 ? gfa/band.dwSize : 0;
+ else if(band.fn==='kantoren'||band.fn==='loket') r.omvang = gfa*K.kantoren.brutonetto;
+ else if(band.fn==='bedrijven'||band.fn==='winkelen') r.omvang = gfa;
+ else r.omvang = band.driver||0;
+ return r;
+}
+
+// ══════════════════════════════════════════════════════════════════
+//  RECOMPUTE + RENDER
+// ══════════════════════════════════════════════════════════════════
+function recompute(){
+ // totals
+ const T={am:{in:0,uit:0},pm:{in:0,uit:0},aadt:0,vracht:0,
+   modes:{voet:0,fiets:0,ov:0,auto_pers:0},park:{auto:0,fiets:0},
+   gfaByFn:{},units:0,buildCost:0,ugArea:0,ugSpaces:0,
+   hourIn:Array(24).fill(0),hourUit:Array(24).fill(0),byFn:{}};
+ const ugM2perSpace=numv('r_ugspace',30);
+ const carFactor=Math.max(0,1-numv('v_carred',0)/100);
+ buildings.forEach(b=>{
+  b._agg={am:{in:0,uit:0},pm:{in:0,uit:0},aadt:0,gfa:0,floors:0,units:0,funcs:{},ugLevels:0,ugArea:0,ugSpaces:0};
+  b.bands.forEach(band=>{
+   const gfa=b.area*(band.floors||0);
+   b._agg.gfa+=gfa; b._agg.floors+=(band.floors||0);
+   b._agg.funcs[band.fn]=(b._agg.funcs[band.fn]||0)+gfa;
+   T.gfaByFn[band.fn]=(T.gfaByFn[band.fn]||0)+gfa;
+   T.buildCost+=gfa*(getRate(band.fn));
+   const r=bandRow(b,band), c=compute(r), cf=carFactor;
+   const amIn=c.am.in*cf, amUit=c.am.uit*cf, pmIn=c.pm.in*cf, pmUit=c.pm.uit*cf, aadt=c.autoMvDag*cf;
+   b._agg.am.in+=amIn; b._agg.am.uit+=amUit;
+   b._agg.pm.in+=pmIn; b._agg.pm.uit+=pmUit;
+   b._agg.aadt+=aadt;
+   if(band.fn==='wonen'){b._agg.units+=r.omvang; T.units+=r.omvang;}
+   T.am.in+=amIn; T.am.uit+=amUit; T.pm.in+=pmIn; T.pm.uit+=pmUit;
+   T.aadt+=aadt; T.vracht+=c.vracht_dag;
+   for(let h=0;h<24;h++){T.hourIn[h]+=c.hourIn[h]*cf; T.hourUit[h]+=c.hourUit[h]*cf;}
+   T.modes.voet+=c.perMode.voet; T.modes.fiets+=c.perMode.fiets; T.modes.ov+=c.perMode.ov; T.modes.auto_pers+=c.perMode.auto_pers*cf;
+   T.park.auto+=c.park.auto; T.park.fiets+=c.park.fiets;
+   const bf=T.byFn[band.fn]||(T.byFn[band.fn]={persons:0,car:0,am:0,pm:0});
+   bf.persons+=c.perMode.voet+c.perMode.fiets+c.perMode.ov+c.perMode.auto_pers*cf;
+   bf.car+=aadt; bf.am+=amIn+amUit; bf.pm+=pmIn+pmUit;
+  });
+  // ── ondergrondse parkeerlagen (−1, −2, …): capaciteit + kost, geen BVO/hoogte ──
+  b._agg.ugLevels=b.ugLevels||0;
+  b._agg.ugArea=b.area*(b.ugLevels||0);
+  b._agg.ugSpaces=ugM2perSpace>0?b._agg.ugArea/ugM2perSpace:0;
+  T.ugArea+=b._agg.ugArea; T.ugSpaces+=b._agg.ugSpaces;
+ });
+ // ── wegen (aslijn + dwarsprofiel): oppervlak per klasse + aanlegkost ──
+ T.roadArea=0; T.roadCost=0; T.roadByKl={};
+ roads.forEach(rd=>{const cfg=configById(rd.configId); const L=roadLengthM(rd.line);
+  rd._len=L; rd._w=cfg?configWidth(cfg.elements):0; rd._area=L*rd._w;
+  T.roadArea+=rd._area;
+  if(cfg)cfg.elements.forEach(e=>{const a=L*(+e.w||0), d=ELEM[e.t]||{}; const kl=d.kl||'overig';
+    T.roadByKl[kl]=(T.roadByKl[kl]||0)+a; T.roadCost+=a*(d.cost||0);});
+ });
+ T.onstreet=(T.roadByKl.parkeren||0)/12; // on-street plaatsen ≈ 12 m²/plaats
+ // ── parkeer-scenario: combinatiefactor × norm − deelwagens ──
+ T.carFactor=carFactor;
+ T.combi=Math.min(1,Math.max(0.3,numv('v_combi',1)));
+ T.normMult={krap:0.85,basis:1,ruim:1.15}[selv('v_norm','basis')]||1;
+ T.deelReplace=numv('v_deel',0)*numv('v_deelratio',5);
+ T.parkBase=T.park.auto;
+ T.parkNet=Math.max(0,T.parkBase*T.combi*T.normMult-T.deelReplace);
+ window._T=T;
+ renderBuildings(); renderRoads(); renderZones(); renderProgram(T); renderTraffic(T); renderProfile(T); renderFnTable(T); renderBldTable(); renderParking(T); renderMoney(T);
+ updatePopups(); drawFacades();
+ document.getElementById('bcount').textContent=buildings.length;
+ const rc=document.getElementById('rcount'); if(rc)rc.textContent=roads.length;
+ save();
+}
+
+function renderBuildings(){renderGebList();renderProgList();render3D();}
+
+// lichte lijst in tab Gebouwen: benoemen + basisinfo
+function renderGebList(){
+ const host=document.getElementById('buildings-geb'); if(!host)return; host.innerHTML='';
+ if(!buildings.length){host.innerHTML='<div class="empty">Nog geen gebouwen — teken er een op de kaart.</div>';return;}
+ buildings.forEach(b=>{const a=b._agg||{floors:0,gfa:0};
+  const card=document.createElement('div'); card.className='card';
+  card.innerHTML=`
+   <div class="ct">
+     <div class="nm"><input value="${esc(b.name)}" oninput="setBName(${b.id},this.value)"></div>
+     <button class="btn sm" onclick="zoomTo(${b.id})" title="Zoom op kaart">⤢</button>
+     <button class="btn sm dnger" onclick="delBuilding(${b.id})" title="Verwijder">✕</button>
+   </div>
+   <div class="meta">Grondopp. ${fmt0(b.area)} m² · ${a.floors||0} lagen · BVO ${fmt0(a.gfa||0)} m²</div>`;
+  host.appendChild(card);
+ });
+}
+
+// volledige programma-editor in tab Programma
+function renderProgList(){
+ const host=document.getElementById('buildings-prog'); if(!host)return; host.innerHTML='';
+ if(!buildings.length){host.innerHTML='<div class="empty">Nog geen gebouwen — teken en benoem ze in de tab Gebouwen.</div>';return;}
+ buildings.forEach(b=>{const a=b._agg;
+  const card=document.createElement('div'); card.className='card'; card.id='progcard-'+b.id;
+  card.innerHTML=`
+   <div class="ct">
+     <div class="nm" style="font-weight:800">${esc(b.name)}</div>
+     <button class="btn sm" onclick="showOnMap(${b.id})" title="Toon op kaart">⤢</button>
+   </div>
+   <div class="meta">Grondopp. ${fmt0(b.area)} m² · ${a.floors} lagen · BVO ${fmt0(a.gfa)} m²${a.units?(' · '+fmt1(a.units)+' won.'):''}${a.ugLevels?(' · <span style="color:var(--park)">−'+a.ugLevels+' ondergronds ≈ '+fmt0(a.ugSpaces)+' pl.</span>'):''}</div>
+   <div class="bands" id="bands-${b.id}"></div>
+   <button class="btn sm addband" onclick="addBand(${b.id})">+ functie / bouwlaag</button>
+   <div style="display:flex;align-items:center;gap:8px;margin-top:6px">
+     <label style="margin:0;flex:1">Ondergrondse parkeerlagen (−1, −2, …)</label>
+     <input type="number" min="0" value="${b.ugLevels||0}" style="width:64px" oninput="setUg(${b.id},this.value)">
+   </div>
+   <table class="mini bstat-t">
+     <tr><th></th><th>OS</th><th>AS</th><th>AADT</th></tr>
+     <tr><td>Attractie (in)</td><td>${fmtT(a.am.in)}</td><td>${fmtT(a.pm.in)}</td><td rowspan="2" class="aadtcell">${fmtT(a.aadt)}</td></tr>
+     <tr><td>Productie (uit)</td><td>${fmtT(a.am.uit)}</td><td>${fmtT(a.pm.uit)}</td></tr>
+   </table>`;
+  host.appendChild(card);
+  const bh=card.querySelector('#bands-'+b.id);
+  b.bands.forEach((band,ix)=>bh.appendChild(bandEl(b,band,ix)));
+ });
+}
+function showOnMap(id){setTab('gebouwen');setTimeout(()=>zoomTo(id),90);}
+function sel3D(id){if(td_lastMoved>5){td_lastMoved=0;return;} const el=document.getElementById('progcard-'+id);if(el){el.scrollIntoView({behavior:'smooth',block:'center'});el.classList.add('flash');setTimeout(()=>el.classList.remove('flash'),1300);}}
+
+// ── 3D isometrisch massamodel (SVG, Wim-stijl: 30° iso, zon/schaduw-shading per functiekleur) ──
+function shade(hex,d){
+ let c=(hex||'#888888').replace('#','');if(c.length===3)c=c.split('').map(x=>x+x).join('');
+ const r=parseInt(c.slice(0,2),16),g=parseInt(c.slice(2,4),16),b=parseInt(c.slice(4,6),16);
+ const mix=v=>d>=0?Math.round(v+(255-v)*d):Math.round(v*(1+d));
+ return `rgb(${mix(r)},${mix(g)},${mix(b)})`;
+}
+// convex hull (monotone chain) op [{x,y}]
+function convexHull(pP){
+ const p=pP.slice().sort((a,b)=>a.x-b.x||a.y-b.y); if(p.length<3)return p;
+ const cr=(o,a,b)=>(a.x-o.x)*(b.y-o.y)-(a.y-o.y)*(b.x-o.x);
+ const lo=[];for(const q of p){while(lo.length>=2&&cr(lo[lo.length-2],lo[lo.length-1],q)<=0)lo.pop();lo.push(q);}
+ const up=[];for(let i=p.length-1;i>=0;i--){const q=p[i];while(up.length>=2&&cr(up[up.length-2],up[up.length-1],q)<=0)up.pop();up.push(q);}
+ lo.pop();up.pop();return lo.concat(up);
+}
+// affiene transform uit 3 punt-correspondenties (bron→doel)
+function affine3(s0,s1,s2,d0,d1,d2){
+ const ux=s1[0]-s0[0],uy=s1[1]-s0[1],vx=s2[0]-s0[0],vy=s2[1]-s0[1];
+ const px=d1[0]-d0[0],py=d1[1]-d0[1],qx=d2[0]-d0[0],qy=d2[1]-d0[1];
+ const det=ux*vy-vx*uy||1e-9;
+ const a=(px*vy-qx*uy)/det, c=(-px*vx+qx*ux)/det, b=(py*vy-qy*uy)/det, d=(-py*vx+qy*ux)/det;
+ return {a,b,c,d,e:d0[0]-(a*s0[0]+c*s0[1]), f:d0[1]-(b*s0[0]+d*s0[1])};
+}
+// OSM-tegels als isometrische grondvlak (<image> in wereldpixel-ruimte + één affiene transform naar iso)
+function osmGround(pts,toM,proj){
+ let laMin=1e9,laMax=-1e9,loMin=1e9,loMax=-1e9;
+ pts.forEach(p=>{laMin=Math.min(laMin,p.lat);laMax=Math.max(laMax,p.lat);loMin=Math.min(loMin,p.lng);loMax=Math.max(loMax,p.lng);});
+ const mLa=(laMax-laMin)*0.15||0.001, mLo=(loMax-loMin)*0.15||0.001;
+ laMin-=mLa;laMax+=mLa;loMin-=mLo;loMax+=mLo;
+ let z=Math.round(Math.log2(360/((loMax-loMin)/6))); z=Math.max(13,Math.min(19,z));
+ const n=Math.pow(2,z);
+ const lon2tx=lo=>(lo+180)/360*n, lat2ty=la=>{const r=la*Math.PI/180;return (1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*n;};
+ const txMin=Math.floor(lon2tx(loMin)),txMax=Math.floor(lon2tx(loMax));
+ const tyMin=Math.floor(lat2ty(laMax)),tyMax=Math.floor(lat2ty(laMin));
+ if((txMax-txMin+1)*(tyMax-tyMin+1)>200||txMax<txMin||tyMax<tyMin)return '';
+ const px2lon=px=>px/(256*n)*360-180;
+ const py2lat=py=>{const t=Math.PI-2*Math.PI*py/(256*n);return 180/Math.PI*Math.atan(0.5*(Math.exp(t)-Math.exp(-t)));};
+ // tegelpixels RELATIEF t.o.v. de eerste tegel: absolute wereldpixels (tot ± 1,3e8 op z19) zijn te groot voor
+ // de float32-precisie van SVG-transforms en schoven de ondergrond miljoenen pixels buiten beeld
+ const ox=txMin*256, oy=tyMin*256;
+ const pipe=(px,py)=>{const m=toM({lat:py2lat(py+oy),lng:px2lon(px+ox)});const P=proj(m.x,m.y,0);return [P.X,P.Y];};
+ const s0=[0,0],s1=[(txMax-txMin+1)*256,0],s2=[0,(tyMax-tyMin+1)*256];
+ const M=affine3(s0,s1,s2,pipe(...s0),pipe(...s1),pipe(...s2));
+ let g=`<g transform="matrix(${M.a} ${M.b} ${M.c} ${M.d} ${M.e} ${M.f})" opacity="0.95">`;
+ for(let tx=txMin;tx<=txMax;tx++)for(let ty=tyMin;ty<=tyMax;ty++)
+   g+=`<image href="${tileUrl3D(z,tx,ty)}" x="${(tx-txMin)*256}" y="${(ty-tyMin)*256}" width="257" height="257" preserveAspectRatio="none"/>`;
+ return g+'</g>';
+}
+
+function render3D(){
+ const host=document.getElementById('threed'); if(!host)return;
+ const sb=document.getElementById('threed_base'); if(sb&&sb.value!==base3D)sb.value=base3D;
+ const leg=document.getElementById('td-legend');
+ const fh=Math.max(1,numv('threed_fh',3.2));
+ if(!buildings.length&&!zones.length&&!roads.length){host.innerHTML='<div class="td-empty">Teken gebouwen, zones of wegen in de tab <b>Gebouwen</b> om hier het 3D-model te zien.</div>';if(leg)leg.innerHTML='';return;}
+ const pts=[]; buildings.forEach(b=>b.ll.forEach(p=>pts.push(p))); zones.forEach(z=>z.ll.forEach(p=>pts.push(p))); roads.forEach(r=>r.line.forEach(p=>pts.push(p)));
+ const lat0=pts.reduce((s,p)=>s+p.lat,0)/pts.length, lng0=pts.reduce((s,p)=>s+p.lng,0)/pts.length;
+ const kx=111320*Math.cos(lat0*Math.PI/180), ky=111320, c30=Math.cos(Math.PI/6);
+ const rot=numv('view_rot',0)*Math.PI/180, ca=Math.cos(rot), sa=Math.sin(rot);
+ const sT=Math.sin(Math.max(10,Math.min(80,numv('view_tilt',30)))*Math.PI/180);
+ const toM=p=>({x:(p.lng-lng0)*kx,y:(lat0-p.lat)*ky}); // y=zuid+ → noorden boven (leesbare OSM-labels)
+ const R=(x,y)=>({x:x*ca-y*sa,y:x*sa+y*ca}); // beeldrotatie (draai het model)
+ const proj=(x,y,z)=>{const r=R(x,y);return {X:(r.x-r.y)*c30,Y:(r.x+r.y)*sT-z};};
+ // zon: azimut (kompas) + hoogte → schaduw-offset per m + richting-naar-zon voor wandshading
+ const sunAz=numv('sun_az',140)*Math.PI/180, sunAlt=Math.max(5,Math.min(85,numv('sun_alt',50)))*Math.PI/180;
+ const sunCot=1/Math.tan(sunAlt);
+ const SUNx=-Math.sin(sunAz)*sunCot, SUNy=Math.cos(sunAz)*sunCot;
+ const sunDx=Math.sin(sunAz), sunDy=-Math.cos(sunAz);
+ const bb={minX:1e9,minY:1e9,maxX:-1e9,maxY:-1e9};
+ const acc=P=>{bb.minX=Math.min(bb.minX,P.X);bb.maxX=Math.max(bb.maxX,P.X);bb.minY=Math.min(bb.minY,P.Y);bb.maxY=Math.max(bb.maxY,P.Y);};
+ const ps=arr=>{arr.forEach(acc);return arr.map(P=>`${P.X.toFixed(2)},${P.Y.toFixed(2)}`).join(' ');};
+ const line=(P1,P2,st)=>`<line x1="${P1.X.toFixed(2)}" y1="${P1.Y.toFixed(2)}" x2="${P2.X.toFixed(2)}" y2="${P2.Y.toFixed(2)}" ${st} vector-effect="non-scaling-stroke"/>`;
+ let svg='';
+ // grond: zones vlak op z=0
+ zones.forEach(z=>{const poly=z.ll.map(p=>{const m=toM(p);return proj(m.x,m.y,0);});
+   svg+=`<polygon points="${ps(poly)}" fill="${ZTYPES[z.cat].c}" fill-opacity="0.24" stroke="${ZTYPES[z.cat].c}" stroke-opacity="0.65" stroke-width="1.1" vector-effect="non-scaling-stroke"/>`;});
+ // wegen: dwarsprofiel-banden vlak op z=0 (elk element op ware breedte, links→rechts), + aslijn
+ const usedRoad=roads.length>0, usedElem={};
+ roads.forEach(rd=>{const cfg=configById(rd.configId);
+   const els=(cfg&&cfg.elements&&cfg.elements.length)?cfg.elements:[{t:'rijstrook',w:6}];
+   const W=configWidth(els)||6, lm=rd.line.map(toM);
+   let cum=0;
+   els.forEach(el=>{const w=+el.w||0; const o1=cum-W/2, o2=o1+w; cum+=w; usedElem[el.t]=true;
+     const col=(ELEM[el.t]||{}).c||'#9aa4ab';
+     for(let i=0;i<lm.length-1;i++){const A=lm[i],B=lm[i+1];let dx=B.x-A.x,dy=B.y-A.y;const len=Math.hypot(dx,dy)||1;dx/=len;dy/=len;
+       const nx=-dy,ny=dx;
+       const q=[proj(A.x+nx*o1,A.y+ny*o1,0),proj(B.x+nx*o1,B.y+ny*o1,0),proj(B.x+nx*o2,B.y+ny*o2,0),proj(A.x+nx*o2,A.y+ny*o2,0)];
+       svg+=`<polygon points="${ps(q)}" fill="${col}" fill-opacity="0.92" stroke="#2f3438" stroke-opacity="0.28" stroke-width="0.5" vector-effect="non-scaling-stroke"/>`;}
+   });
+   const cl=rd.line.map(p=>{const m=toM(p);return proj(m.x,m.y,0);});
+   svg+=`<polyline points="${ps(cl)}" fill="none" stroke="#111" stroke-width="0.8" stroke-dasharray="3 3" opacity="0.45" vector-effect="non-scaling-stroke"/>`;});
+ // slagschaduw op de grond (convex hull van footprint ∪ footprint+hoogte·zonrichting)
+ const shadowOn=(document.getElementById('threed_shadow')||{}).checked!==false;
+ if(shadowOn)buildings.forEach(b=>{const N=b.bands.reduce((s,x)=>s+(x.floors||0),0);if(!N)return;
+   const H=N*fh, mm=b.ll.map(toM);
+   const hull=convexHull(mm.concat(mm.map(p=>({x:p.x+SUNx*H,y:p.y+SUNy*H}))));
+   svg+=`<polygon points="${ps(hull.map(p=>proj(p.x,p.y,0)))}" fill="#16202e" fill-opacity="0.17" stroke="none"/>`;});
+ // gebouwen ver→dichtbij
+ const usedFn={};
+ const bl=buildings.map(b=>{const mm=b.ll.map(toM);const cx=mm.reduce((s,p)=>s+p.x,0)/mm.length,cy=mm.reduce((s,p)=>s+p.y,0)/mm.length;const rc=R(cx,cy);return {b,mm,depth:rc.x+rc.y};}).sort((A,B)=>A.depth-B.depth);
+ bl.forEach(({b,mm})=>{
+   const a=b._agg||{}; const N=b.bands.reduce((s,x)=>s+(x.floors||0),0); if(!N)return;
+   let area2=0;for(let i=0;i<mm.length;i++){const A=mm[i],B=mm[(i+1)%mm.length];area2+=A.x*B.y-B.x*A.y;}
+   const ring=area2<0?mm.slice().reverse():mm;
+   const H=N*fh; let bsvg='';
+   // ondergronds als dashed spookvolume
+   if(b.ugLevels){const zb=-b.ugLevels*fh;
+     bsvg+=`<polygon points="${ps(ring.map(p=>proj(p.x,p.y,zb)))}" fill="none" stroke="#9aa4ab" stroke-width="1" stroke-dasharray="3 3" opacity="0.55" vector-effect="non-scaling-stroke"/>`;
+     ring.forEach(p=>{bsvg+=line(proj(p.x,p.y,0),proj(p.x,p.y,zb),'stroke="#9aa4ab" stroke-width="1" stroke-dasharray="3 3" opacity="0.45"');});
+   }
+   // zichtbare wanden
+   const faces=[];
+   for(let i=0;i<ring.length;i++){const A=ring[i],B=ring[(i+1)%ring.length];const ex=B.x-A.x,ey=B.y-A.y;
+     const nx=ey,ny=-ex; const rn=R(nx,ny); if(rn.x+rn.y<=0)continue; // zichtbaar t.o.v. geroteerde camera
+     const nl=Math.hypot(nx,ny)||1; const t=(nx/nl)*sunDx+(ny/nl)*sunDy; // -1..1, 1=recht naar de zon
+     const ld=(t-1)*0.21; // SVG-skill-drietoon: zonzijde=basiskleur (0), schaduwzijde tot ≈−0,42 (donker)
+     const mA=R(A.x,A.y),mB=R(B.x,B.y);
+     faces.push({A,B,ld,d:(mA.x+mA.y+mB.x+mB.y)/2});}
+   faces.sort((p,q)=>p.d-q.d);
+   faces.forEach(f=>{
+     let z=0;
+     b.bands.forEach(band=>{const fl=band.floors||0; if(!fl){return;} const zb=z*fh,zt=(z+fl)*fh; z+=fl; usedFn[band.fn]=true;
+       const q=[proj(f.A.x,f.A.y,zb),proj(f.B.x,f.B.y,zb),proj(f.B.x,f.B.y,zt),proj(f.A.x,f.A.y,zt)];
+       bsvg+=`<polygon points="${ps(q)}" fill="${shade(FCOL[band.fn]||'#888',f.ld)}" stroke="#111" stroke-width="1.1" stroke-linejoin="miter" vector-effect="non-scaling-stroke"/>`;});
+     for(let s=1;s<N;s++){const zz=s*fh;bsvg+=line(proj(f.A.x,f.A.y,zz),proj(f.B.x,f.B.y,zz),'stroke="#000" stroke-opacity="0.26" stroke-width="0.7"');}
+   });
+   // dak
+   let topFn=b.bands[b.bands.length-1].fn; for(let k=b.bands.length-1;k>=0;k--){if(b.bands[k].floors){topFn=b.bands[k].fn;break;}}
+   bsvg+=`<polygon points="${ps(ring.map(p=>proj(p.x,p.y,H)))}" fill="${shade(FCOL[topFn]||'#888',0.22)}" stroke="#111" stroke-width="1.1" stroke-linejoin="miter" vector-effect="non-scaling-stroke"/>`;
+   svg+=`<g style="cursor:pointer" onclick="sel3D(${b.id})"><title>${esc(b.name)} — ${N} lagen · ${fmt0(a.gfa||0)} m² BVO</title>${bsvg}</g>`;
+ });
+ // viewBox: rek tot de container-verhouding zodat de kaart het hele canvas vult (geen letterbox)
+ const pad=8;
+ let x0=bb.minX-pad, y0=bb.minY-pad, w0=((bb.maxX-bb.minX)||1)+2*pad, h0=((bb.maxY-bb.minY)||1)+2*pad;
+ const cw=host.clientWidth||0, chh=host.clientHeight||0, aspect=(cw>0&&chh>0)?cw/chh:1.5;
+ if(w0/h0<aspect){const nw=h0*aspect; x0-=(nw-w0)/2; w0=nw;} else {const nh=w0/aspect; y0-=(nh-h0)/2; h0=nh;}
+ // OSM-grond over het volledige viewBox-gebied (via geografische hoekpunten van de viewBox)
+ const invProj=(X,Y)=>{const rx=(X/c30+Y/sT)/2, ry=(Y/sT-X/c30)/2; const x=rx*ca+ry*sa, y=-rx*sa+ry*ca; return {lat:lat0-y/ky, lng:lng0+x/kx};};
+ let ground='';
+ if((document.getElementById('threed_osm')||{}).checked!==false){
+   const corners=[[x0,y0],[x0+w0,y0],[x0,y0+h0],[x0+w0,y0+h0]].map(([X,Y])=>invProj(X,Y));
+   ground=osmGround(corners,toM,proj);
+ }
+ const vb=`${x0.toFixed(1)} ${y0.toFixed(1)} ${w0.toFixed(1)} ${h0.toFixed(1)}`;
+ host.innerHTML=`<svg viewBox="${vb}" preserveAspectRatio="xMidYMid meet" style="width:100%;height:100%">${ground}${svg}</svg>`;
+ td_base={x:x0,y:y0,w:w0,h:h0};
+ td_cx=x0+w0/2; td_cy=y0+h0/2; // hercentreer (zoomniveau blijft behouden)
+ applyView();
+ // noordpijl richten + slider-waarden tonen
+ const o=proj(0,0,0), nN=proj(0,-1,0); // noorden = -y (noordwaarts)
+ const nAng=Math.atan2(nN.Y-o.Y,nN.X-o.X)*180/Math.PI;
+ const nEl=document.querySelector('.td-north'); if(nEl)nEl.style.transform='rotate('+(nAng+90).toFixed(1)+'deg)';
+ [['view_rot_v','view_rot',0],['view_tilt_v','view_tilt',30],['sun_az_v','sun_az',140],['sun_alt_v','sun_alt',50]].forEach(([sp,inp,df])=>{const e=document.getElementById(sp);if(e)e.textContent=Math.round(numv(inp,df))+'°';});
+ if(leg){const usedZ={};zones.forEach(z=>usedZ[z.cat]=true);
+   leg.innerHTML=Object.keys(usedFn).map(fn=>`<div class="li"><span class="sw" style="background:${FCOL[fn]}"></span>${FN[fn].label}</div>`).join('')
+     +Object.keys(usedZ).map(c=>`<div class="li"><span class="sw" style="background:${ZTYPES[c].c};opacity:.55"></span>${ZTYPES[c].label}</div>`).join('')
+     +(usedRoad?`<div class="li" style="color:var(--mut);margin-top:3px">Weg-dwarsprofiel:</div>`+Object.keys(usedElem).map(t=>`<div class="li"><span class="sw" style="background:${(ELEM[t]||{}).c}"></span>${(ELEM[t]||{}).label||t}</div>`).join(''):'')
+     +`<div class="li" style="color:var(--mut);margin-top:2px">1 laag ≈ ${fmt1(fh)} m</div>`;}
+}
+// ── 3D zoom & pan (viewBox aanpassen, geen re-render → OSM-tegels herladen niet) ──
+let td_base=null, td_zoom=1, td_cx=null, td_cy=null, td_drag=null, td_lastMoved=0, td_tiltDrag=null;
+function td_svg(){return document.querySelector('#threed svg');}
+function applyView(){
+ const svg=td_svg(); if(!svg||!td_base)return;
+ if(td_cx==null){td_cx=td_base.x+td_base.w/2; td_cy=td_base.y+td_base.h/2;}
+ const w2=td_base.w/td_zoom, h2=td_base.h/td_zoom;
+ svg.setAttribute('viewBox',`${(td_cx-w2/2).toFixed(2)} ${(td_cy-h2/2).toFixed(2)} ${w2.toFixed(2)} ${h2.toFixed(2)}`);
+}
+function tdFit(){td_zoom=1;if(td_base){td_cx=td_base.x+td_base.w/2;td_cy=td_base.y+td_base.h/2;}applyView();}
+function tdZoom(f){td_zoom=Math.max(0.25,Math.min(16,td_zoom*f));applyView();}
+// draaien/kantelen zónder de weergave te verspringen: behoud exact dezelfde viewBox (schaal én centrum)
+function applyRotView(){
+ const svg=td_svg(); const p=svg?svg.getAttribute('viewBox').split(' ').map(Number):null;
+ render3D();
+ if(p&&p[2]>0&&td_base&&td_base.w>0){td_zoom=td_base.w/p[2];td_cx=p[0]+p[2]/2;td_cy=p[1]+p[3]/2;applyView();}
+}
+function td_cursorUV(e){const svg=td_svg();if(!svg)return null;const vb=svg.getAttribute('viewBox').split(' ').map(Number);
+ const r=svg.getBoundingClientRect();const sc=Math.min(r.width/vb[2],r.height/vb[3]);
+ const ox=(r.width-vb[2]*sc)/2, oy=(r.height-vb[3]*sc)/2;
+ return {x:vb[0]+(e.clientX-r.left-ox)/sc, y:vb[1]+(e.clientY-r.top-oy)/sc};}
+function setupThreed(){
+ const host=document.getElementById('threed'); if(!host||host._wired)return; host._wired=1;
+ host.addEventListener('wheel',e=>{e.preventDefault();
+   if(e.ctrlKey||e.metaKey){ // Ctrl/⌘ + scroll = draaien (niet zoomen)
+     const el=document.getElementById('view_rot'); if(!el)return;
+     let v=(parseFloat(el.value)||0)+(e.deltaY<0?5:-5); v=((v%360)+360)%360;
+     el.value=v; const lbl=document.getElementById('view_rot_v'); if(lbl)lbl.textContent=Math.round(v)+'°';
+     applyRotView(); return;
+   }
+   const u=td_cursorUV(e);if(!u)return;
+   const f=e.deltaY<0?1.15:1/1.15; const nz=Math.max(0.25,Math.min(16,td_zoom*f));
+   // houd punt onder cursor vast
+   td_cx=u.x+(td_cx-u.x)*(td_zoom/nz); td_cy=u.y+(td_cy-u.y)*(td_zoom/nz); td_zoom=nz; applyView();
+ },{passive:false});
+ host.addEventListener('mousedown',e=>{if(e.button!==0)return;
+   if(e.ctrlKey||e.metaKey){td_tiltDrag={y:e.clientY};host.style.cursor='ns-resize';e.preventDefault();return;} // Ctrl+sleep = kantelen
+   td_drag={x:e.clientX,y:e.clientY,moved:0};host.style.cursor='grabbing';});
+ window.addEventListener('mousemove',e=>{
+   if(td_tiltDrag){const el=document.getElementById('view_tilt');if(!el)return;
+     const dy=e.clientY-td_tiltDrag.y; td_tiltDrag.y=e.clientY;
+     let v=(parseFloat(el.value)||30)-dy*0.3; v=Math.max(12,Math.min(70,v)); el.value=v; // omhoog slepen = meer bovenaanzicht
+     const lbl=document.getElementById('view_tilt_v');if(lbl)lbl.textContent=Math.round(v)+'°';
+     applyRotView(); return;}
+   if(!td_drag)return;const svg=td_svg();if(!svg)return;
+   const vb=svg.getAttribute('viewBox').split(' ').map(Number);const r=svg.getBoundingClientRect();const sc=Math.min(r.width/vb[2],r.height/vb[3]);
+   td_cx-=(e.clientX-td_drag.x)/sc; td_cy-=(e.clientY-td_drag.y)/sc; td_drag.moved+=Math.abs(e.clientX-td_drag.x)+Math.abs(e.clientY-td_drag.y);
+   td_drag.x=e.clientX;td_drag.y=e.clientY;applyView();});
+ window.addEventListener('mouseup',()=>{if(td_tiltDrag){host.style.cursor='';td_lastMoved=999;td_tiltDrag=null;}if(td_drag){host.style.cursor='';td_lastMoved=td_drag.moved;td_drag=null;}});
+}
+function bandEl(b,band,ix){
+ const gfa=b.area*(band.floors||0);
+ const subs=subtypesOf(band.fn), isW=band.fn==='wonen', isDir=FN[band.fn].bezdirect||FN[band.fn].pupil||band.fn==='zorg';
+ const col=FCOL[band.fn]||'#999';
+ // velden na 'Lagen' (2-koloms raster)
+ const cells=[`<div><label>Lagen</label><input type="number" min="1" value="${band.floors}" oninput="setBand(${b.id},${ix},'floors',this.value)"></div>`];
+ if(isW){
+   cells.push(`<div><label>Woningtype</label><select onchange="setBand(${b.id},${ix},'woningtype',this.value)">${Object.keys(K.wonen.gezin).map(t=>`<option${t===band.woningtype?' selected':''}>${t}</option>`).join('')}</select></div>`);
+   cells.push(`<div><label>m²/woning</label><input type="number" min="10" value="${band.dwSize}" oninput="setBand(${b.id},${ix},'dwSize',this.value)"></div>`);
+ } else {
+   if(subs)cells.push(`<div><label>Subtype</label><select onchange="setBand(${b.id},${ix},'sub',this.value)">${subs.map(s=>`<option${s===band.sub?' selected':''}>${s}</option>`).join('')}</select></div>`);
+   if(isDir)cells.push(`<div><label>${FN[band.fn].eenheid}</label><input type="number" min="0" value="${band.driver||0}" oninput="setBand(${b.id},${ix},'driver',this.value)"></div>`);
+ }
+ // afgeleide kern-metriek per band
+ let sub='';
+ if(isW) sub=`≈ ${fmt1(band.dwSize>0?gfa/band.dwSize:0)} woningen`;
+ else if(band.fn==='kantoren'||band.fn==='loket') sub=`NVO ${fmt0(gfa*K.kantoren.brutonetto)} m²`;
+ else if(isDir) sub=`${fmt0(band.driver||0)} ${FN[band.fn].eenheid}`;
+ const d=document.createElement('div'); d.className='bandcard'; d.style.borderLeftColor=col;
+ d.innerHTML=`
+   <div class="bc-h">
+     <span class="fx" style="background:${col}"></span>
+     <span class="bc-t">${FN[band.fn].label}</span>
+     <span class="bc-bvo">BVO ${fmt0(gfa)} m²</span>
+     <button class="xbtn" onclick="delBand(${b.id},${ix})" title="Verwijder functie">×</button>
+   </div>
+   <div class="bc-full"><label>Functie</label><select onchange="setBand(${b.id},${ix},'fn',this.value)">${Object.keys(FN).map(k=>`<option value="${k}"${k===band.fn?' selected':''}>${FN[k].label}</option>`).join('')}</select></div>
+   <div class="bc-grid">${cells.join('')}</div>
+   ${sub?`<div class="bc-sub">${sub}</div>`:''}`;
+ return d;
+}
+function subtypesOf(fn){
+ if(fn==='bedrijven')return Object.keys(K.bedrijven.subt);
+ if(fn==='winkelen')return Object.keys(K.winkelen.subt);
+ if(fn==='onderwijs')return Object.keys(K.onderwijs.subt);
+ if(fn==='zorg')return Object.keys(K.zorg.subt);
+ return null;
+}
+function setBName(id,v){const b=buildings.find(x=>x.id===id);if(b){b.name=v;updatePopups();save();}}
+function setUg(id,v){const b=buildings.find(x=>x.id===id);if(b){b.ugLevels=Math.max(0,parseInt(v)||0);recompute();}}
+let curTab='gebouwen';
+function setTab(name,btn){
+ curTab=name;
+ document.querySelectorAll('.tabpane').forEach(p=>p.classList.remove('active'));
+ document.querySelectorAll('.tabnav .tab').forEach(t=>t.classList.remove('active'));
+ const pane=document.getElementById('pane-'+name); if(pane)pane.classList.add('active');
+ const tb=btn||document.querySelector('.tabnav .tab[data-tab="'+name+'"]'); if(tb)tb.classList.add('active');
+ placeMap();
+ if(name==='programma')render3D();
+ save();
+}
+// move the single map element into whichever active tab has a .mapslot
+function placeMap(){
+ const active=document.querySelector('.tabpane.active');
+ const slot=active&&active.querySelector('.mapslot');
+ const mw=document.getElementById('mapwrap');
+ if(slot&&mw&&mw.parentNode!==slot)slot.appendChild(mw);
+ if(map&&slot)setTimeout(()=>map.invalidateSize(),60);
+}
+function addBand(id){const b=buildings.find(x=>x.id===id);b.bands.push({fn:'wonen',woningtype:'Appartement',floors:1,dwSize:85,sub:null,driver:0});recompute();}
+function delBand(id,ix){const b=buildings.find(x=>x.id===id);b.bands.splice(ix,1);if(!b.bands.length)b.bands.push({fn:'wonen',woningtype:'Eengezinswoning',floors:1,dwSize:95,sub:null,driver:0});recompute();}
+function setBand(id,ix,f,v){
+ const b=buildings.find(x=>x.id===id), band=b.bands[ix];
+ if(f==='fn'){band.fn=v;const subs=subtypesOf(v);band.sub=subs?subs[0]:null;
+   if(v==='wonen'&&!band.dwSize)band.dwSize=90;
+   if((FN[v].bezdirect||FN[v].pupil||v==='zorg')&&!band.driver)band.driver=v==='onderwijs'?200:v==='zorg'?100:300;}
+ else if(f==='floors'||f==='dwSize'||f==='driver')band[f]=parseFloat(v)||0;
+ else band[f]=v;
+ recompute();
+}
+
+function renderZones(){
+ const tb=document.querySelector('#zonetab tbody'); tb.innerHTML='';
+ const T=window._T||{};
+ const foot=buildings.reduce((s,b)=>s+b.area,0);
+ const byCat={}; zones.forEach(z=>byCat[z.cat]=(byCat[z.cat]||0)+z.area);
+ const roadArea=T.roadArea||0;
+ let rows=`<tr><td>Gebouwen (grondopp.)</td><td>${fmt0(foot)} m²</td></tr>`;
+ Object.keys(ZTYPES).forEach(c=>{rows+=`<tr><td><span style="color:${ZTYPES[c].c}">■</span> ${ZTYPES[c].label} (zones)</td><td>${fmt0(byCat[c]||0)} m²</td></tr>`;});
+ if(roadArea){
+  rows+=`<tr><td><span style="color:var(--weg)">■</span> Wegen (aslijn)</td><td>${fmt0(roadArea)} m²</td></tr>`;
+  Object.keys(T.roadByKl||{}).forEach(kl=>{rows+=`<tr><td style="padding-left:16px" class="foot-note">↳ ${KLASSE[kl]||kl}</td><td class="foot-note">${fmt0(T.roadByKl[kl])} m²</td></tr>`;});
+ }
+ const site=foot+Object.values(byCat).reduce((a,b)=>a+b,0)+roadArea;
+ rows+=`<tr class="tot"><td>Totaal ingetekend</td><td>${fmt0(site)} m²</td></tr>`;
+ const ug=T.ugArea||0;
+ if(ug)rows+=`<tr><td><span style="color:var(--park)">▢</span> Ondergronds (onder maaiveld)</td><td>${fmt0(ug)} m²</td></tr>`;
+ tb.innerHTML=rows;
+}
+
+function renderProgram(T){
+ const tb=document.querySelector('#progtab tbody'); tb.innerHTML='';
+ const keys=Object.keys(T.gfaByFn); let tot=0;
+ if(!keys.length){tb.innerHTML='<tr><td class="empty" colspan="2">—</td></tr>';return;}
+ let rows='<tr><th>Functie</th><th>BVO (m²)</th></tr>';
+ keys.forEach(k=>{tot+=T.gfaByFn[k];rows+=`<tr><td>${FN[k].label}</td><td>${fmt0(T.gfaByFn[k])}</td></tr>`;});
+ rows+=`<tr class="tot"><td>Totaal BVO</td><td>${fmt0(tot)}</td></tr>`;
+ if(T.units)rows+=`<tr><td>waarvan woningen</td><td>${fmt1(T.units)}</td></tr>`;
+ tb.innerHTML=rows;
+}
+
+function renderTraffic(T){
+ const bar=(v,c)=>`<div style="height:6px;border-radius:3px;background:${c};width:${Math.round(v*100)}%;min-width:1px"></div>`;
+ document.getElementById('k-am').textContent=fmtT(r1(T.am.in)+r1(T.am.uit));
+ document.getElementById('k-am-s').textContent=`in ${fmtT(T.am.in)} · uit ${fmtT(T.am.uit)}`;
+ document.getElementById('k-pm').textContent=fmtT(r1(T.pm.in)+r1(T.pm.uit));
+ document.getElementById('k-pm-s').textContent=`in ${fmtT(T.pm.in)} · uit ${fmtT(T.pm.uit)}`;
+ document.getElementById('k-ad').textContent=fmtT(T.aadt);
+ const gn=document.getElementById('gennote');
+ if(gn)gn.innerHTML=(T.carFactor<1?`Incl. <b>−${Math.round((1-T.carFactor)*100)}%</b> autoverkeer (mobiliteitsmaatregelen). `:'')+`Piekuur: ${pad2(+val('amHour'))}u / ${pad2(+val('pmHour'))}u.`;
+ const m=T.modes, tot=m.voet+m.fiets+m.ov+m.auto_pers||1;
+ const rows=[['Te voet',m.voet,'#0d7c6e'],['Fiets',m.fiets,'#22a565'],['Openbaar vervoer',m.ov,'#5b3fc9'],['Auto (personen)',m.auto_pers,'#e8500a']];
+ document.querySelector('#modetab tbody').innerHTML=`<tr><th>Modus</th><th>Pers./dag</th><th>Aandeel</th></tr>`+
+   rows.map(([l,v,c])=>`<tr><td>${l}</td><td>${fmtT(v)}</td><td style="min-width:90px"><div style="display:flex;align-items:center;gap:6px">${bar(v/tot,c)}<span class="foot-note">${Math.round(v/tot*100)}%</span></div></td></tr>`).join('')+
+   `<tr class="tot"><td>Auto (voertuigen/dag)</td><td>${fmtT(T.aadt)}</td><td></td></tr>`+
+   `<tr><td>Vracht (mvt/dag)</td><td>${fmtT(T.vracht)}</td><td></td></tr>`;
+}
+
+function renderProfile(T){
+ const host=document.getElementById('profile'); if(!host)return;
+ const inA=T.hourIn||[], outA=T.hourUit||[], mx=Math.max(1,...inA,...outA);
+ const W=480,H=150,base=118,ch=98,slot=W/24, am=+val('amHour'),pm=+val('pmHour');
+ let s='';
+ s+=`<rect x="${am*slot}" y="12" width="${slot}" height="${base-12}" fill="#2f80ed" opacity=".09"/>`;
+ s+=`<rect x="${pm*slot}" y="12" width="${slot}" height="${base-12}" fill="#e8500a" opacity=".09"/>`;
+ for(let h=0;h<24;h++){
+  const ih=(inA[h]||0)/mx*ch, oh=(outA[h]||0)/mx*ch, x=h*slot;
+  s+=`<rect x="${(x+slot*0.16).toFixed(1)}" y="${(base-ih).toFixed(1)}" width="${(slot*0.3).toFixed(1)}" height="${ih.toFixed(1)}" fill="#2f80ed"><title>${h}u aankomst ${fmtT(inA[h])}</title></rect>`;
+  s+=`<rect x="${(x+slot*0.52).toFixed(1)}" y="${(base-oh).toFixed(1)}" width="${(slot*0.3).toFixed(1)}" height="${oh.toFixed(1)}" fill="#e8500a"><title>${h}u vertrek ${fmtT(outA[h])}</title></rect>`;
+  if(h%3===0)s+=`<text x="${(x+slot/2).toFixed(1)}" y="${base+13}" font-size="8" text-anchor="middle" fill="#8a908a">${h}</text>`;
+ }
+ s+=`<line x1="0" y1="${base}" x2="${W}" y2="${base}" stroke="#d5d9d1"/>`;
+ host.innerHTML=`<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:150px">${s}</svg>
+   <div style="display:flex;gap:14px;font-size:11px;color:var(--mut);margin-top:2px">
+     <span><span style="display:inline-block;width:10px;height:10px;background:#2f80ed;border-radius:2px;vertical-align:-1px"></span> aankomst</span>
+     <span><span style="display:inline-block;width:10px;height:10px;background:#e8500a;border-radius:2px;vertical-align:-1px"></span> vertrek</span>
+     <span style="margin-left:auto">piek ${fmtT(mx)} mvt/u</span>
+   </div>`;
+}
+
+function renderFnTable(T){
+ const tb=document.querySelector('#fntab tbody'); const keys=Object.keys(T.byFn||{});
+ if(!keys.length){tb.innerHTML='<tr><td class="empty" colspan="5">—</td></tr>';return;}
+ let rows='<tr><th>Functie</th><th>Pers./dag</th><th>Auto/dag</th><th>OS</th><th>AS</th></tr>';
+ const s=[0,0,0,0];
+ keys.forEach(k=>{const f=T.byFn[k]; const v=[r1(f.persons),r1(f.car),r1(f.am),r1(f.pm)]; v.forEach((x,i)=>s[i]+=x);
+   rows+=`<tr><td>${FN[k].label}</td>${v.map(x=>`<td>${fmtT(x)}</td>`).join('')}</tr>`;});
+ rows+=`<tr class="tot"><td>Totaal</td>${s.map(x=>`<td>${fmtT(x)}</td>`).join('')}</tr>`;
+ tb.innerHTML=rows;
+}
+
+function renderBldTable(){
+ const tb=document.querySelector('#bldtab tbody'); if(!tb)return;
+ if(!buildings.length){tb.innerHTML='<tr><td class="empty" colspan="6">Nog geen gebouwen.</td></tr>';return;}
+ let rows=`<tr><th rowspan="2">Gebouw</th><th colspan="2">Ochtendspits</th><th colspan="2">Avondspits</th><th rowspan="2">AADT</th></tr>
+   <tr><th>attractie</th><th>productie</th><th>attractie</th><th>productie</th></tr>`;
+ const s=[0,0,0,0,0];
+ buildings.forEach(b=>{const a=b._agg||{am:{in:0,uit:0},pm:{in:0,uit:0},aadt:0};
+   const v=[r1(a.am.in),r1(a.am.uit),r1(a.pm.in),r1(a.pm.uit),r1(a.aadt)];
+   v.forEach((x,i)=>s[i]+=x);
+   rows+=`<tr><td>${esc(b.name)}</td>${v.map(x=>`<td>${fmtT(x)}</td>`).join('')}</tr>`;});
+ rows+=`<tr class="tot"><td>Totaal</td>${s.map(x=>`<td>${fmtT(x)}</td>`).join('')}</tr>`;
+ tb.innerHTML=rows;
+}
+
+function renderParking(T){
+ const tb=document.querySelector('#parktab tbody');
+ const parkZone=zones.filter(z=>z.cat==='park').reduce((s,z)=>s+z.area,0);
+ const spacesFromZone=parkZone/25;
+ const ug=T.ugSpaces||0, onstreet=T.onstreet||0, supply=spacesFromZone+ug+onstreet;
+ const rows=[`<tr><th>Auto-parkeerbehoefte</th><th>Plaatsen</th></tr>`,
+   `<tr><td>Bruto behoefte (RLB, maatgevend moment)</td><td>${fmt0(T.parkBase)}</td></tr>`];
+ if(T.combi<1)rows.push(`<tr><td class="foot-note">× combinatiefactor ${fmt1(T.combi)}</td><td class="foot-note">${fmt0(T.parkBase*T.combi)}</td></tr>`);
+ if(T.normMult!==1)rows.push(`<tr><td class="foot-note">× parkeernorm ${fmt1(T.normMult)}</td><td class="foot-note">${fmt0(T.parkBase*T.combi*T.normMult)}</td></tr>`);
+ if(T.deelReplace>0)rows.push(`<tr><td class="foot-note">− deelwagens</td><td class="foot-note">−${fmt0(T.deelReplace)}</td></tr>`);
+ rows.push(`<tr class="tot"><td>Netto behoefte</td><td>${fmt0(T.parkNet)}</td></tr>`);
+ rows.push(`<tr><th>Aanbod</th><th></th></tr>`);
+ rows.push(`<tr><td>Maaiveld (ingetekend, 25 m²/pl)</td><td>${fmt0(spacesFromZone)}</td></tr>`);
+ rows.push(`<tr><td>Ondergronds</td><td>${fmt0(ug)}</td></tr>`);
+ if(onstreet)rows.push(`<tr><td>Parkeerstroken op straat</td><td>${fmt0(onstreet)}</td></tr>`);
+ rows.push(`<tr class="tot"><td>Aanbod totaal</td><td>${fmt0(supply)}</td></tr>`);
+ const saldo=supply-T.parkNet;
+ rows.push(`<tr class="tot"><td>Saldo (aanbod − behoefte)</td><td style="color:${saldo<0?'#c0392b':'#0d7c6e'}">${saldo>=0?'+':''}${fmt0(saldo)}</td></tr>`);
+ rows.push(`<tr><td>Fietsparkeerbehoefte</td><td>${fmt0(T.park.fiets)}</td></tr>`);
+ tb.innerHTML=rows.join('');
+}
+
+function getRate(fn){const el=document.getElementById('rate_'+fn);return el?(parseFloat(el.value)||0):RATE0[fn];}
+function renderRates(){
+ const host=document.getElementById('ratefns'); if(host.dataset.done)return; host.dataset.done='1';
+ host.innerHTML=Object.keys(RATE0).map(fn=>`<div><label>${FN[fn].label}</label><input id="rate_${fn}" type="number" value="${RATE0[fn]}" oninput="recompute()"></div>`).join('');
+}
+function renderMoney(T){
+ const foot=buildings.reduce((s,b)=>s+b.area,0);
+ const byCat={}; zones.forEach(z=>byCat[z.cat]=(byCat[z.cat]||0)+z.area);
+ const siteAuto=foot+Object.values(byCat).reduce((a,b)=>a+b,0);
+ const landArea=parseFloat(document.getElementById('r_landarea').value)||siteAuto;
+ const landCost=landArea*(parseFloat(document.getElementById('r_land').value)||0);
+ const wegCost=(byCat.weg||0)*(parseFloat(document.getElementById('r_weg').value)||0);
+ const parkCost=(byCat.park||0)*(parseFloat(document.getElementById('r_park').value)||0);
+ const roadCost=T.roadCost||0;
+ const ugCost=(T.ugArea||0)*(parseFloat(document.getElementById('r_ugrate').value)||0);
+ const feesPct=(parseFloat(document.getElementById('r_fees').value)||0)/100;
+ const fees=(T.buildCost+ugCost)*feesPct;
+ const total=T.buildCost+ugCost+landCost+wegCost+parkCost+roadCost+fees;
+ const host=document.getElementById('money');
+ host.innerHTML=`
+   <div class="moneybar"><span>Bouwkosten gebouwen</span><span>${eur(T.buildCost)}</span></div>
+   ${T.ugArea?`<div class="moneybar"><span>Ondergronds parkeren (${fmt0(T.ugArea)} m²)</span><span>${eur(ugCost)}</span></div>`:''}
+   <div class="moneybar"><span>Grond (${fmt0(landArea)} m²)</span><span>${eur(landCost)}</span></div>
+   ${roadCost?`<div class="moneybar"><span>Wegaanleg (aslijn-wegen, ${fmt0(T.roadArea)} m²)</span><span>${eur(roadCost)}</span></div>`:''}
+   <div class="moneybar"><span>Wegaanleg (zones)</span><span>${eur(wegCost)}</span></div>
+   <div class="moneybar"><span>Parkeeraanleg (maaiveld)</span><span>${eur(parkCost)}</span></div>
+   <div class="moneybar"><span>Ereloon + onvoorzien (${(feesPct*100).toFixed(0)}%)</span><span>${eur(fees)}</span></div>
+   <div class="moneybar tt"><span>Totale investering</span><span>${eur(total)}</span></div>
+   <div class="hint">Aslijn-wegen: aanlegkost per dwarsprofiel-element (€/m²). Ereloon/onvoorzien enkel op gebouw- en ondergrondse bouwkosten.</div>`;
+}
+
+function updatePopups(){
+ buildings.forEach(b=>{const a=b._agg||{};
+  b.layer.bindTooltip(`<b>${esc(b.name)}</b>`,{sticky:true});
+  b.layer.bindPopup(`<b>${esc(b.name)}</b><br>${a.floors||0} lagen · ${fmt0(a.gfa||0)} m² BVO<br>Attractie OS/AS: ${fmtT(a.am?.in||0)} / ${fmtT(a.pm?.in||0)}<br>Productie OS/AS: ${fmtT(a.am?.uit||0)} / ${fmtT(a.pm?.uit||0)}<br>AADT ${fmtT(a.aadt||0)}`);
+ });
+ zones.forEach(z=>z.layer.bindTooltip(`${ZTYPES[z.cat].label} · ${fmt0(z.area)} m²`,{sticky:true}));
+}
+
+// ══════════════════════════════════════════════════════════════════
+//  EXPORT
+// ══════════════════════════════════════════════════════════════════
+function exportPoints(){
+ const feats=buildings.map(b=>{const a=b._agg,[lat,lng]=centroid(b.ll);
+  const funcs=Object.keys(a.funcs).map(k=>FN[k].label).join(', ');
+  return {type:'Feature',geometry:{type:'Point',coordinates:[round6(lng),round6(lat)]},
+   properties:{name:b.name,functions:funcs,floors:a.floors,gfa_m2:Math.round(a.gfa),units:round1(a.units),
+     ug_levels:a.ugLevels,ug_parking_spaces:Math.round(a.ugSpaces),
+     am_in:round1(a.am.in),am_out:round1(a.am.uit),pm_in:round1(a.pm.in),pm_out:round1(a.pm.uit),
+     aadt:Math.round(a.aadt)}};});
+ dl(JSON.stringify({type:'FeatureCollection',name:val('pname')+' — trip points',
+   crs:{type:'name',properties:{name:'urn:ogc:def:crs:OGC:1.3:CRS84'}},features:feats},null,2),
+   slug(val('pname'))+'_anyways_points.geojson','application/geo+json');
+}
+function exportFull(){
+ const feats=[];
+ buildings.forEach(b=>{const a=b._agg;
+  feats.push({type:'Feature',geometry:{type:'Polygon',coordinates:[b.ll.map(p=>[round6(p.lng),round6(p.lat)]).concat([[round6(b.ll[0].lng),round6(b.ll[0].lat)]])]},
+   properties:{kind:'building',name:b.name,floors:a.floors,gfa_m2:Math.round(a.gfa),footprint_m2:Math.round(b.area),units:round1(a.units),
+     ug_levels:a.ugLevels,ug_parking_m2:Math.round(a.ugArea),ug_parking_spaces:Math.round(a.ugSpaces),
+     am_in:round1(a.am.in),am_out:round1(a.am.uit),pm_in:round1(a.pm.in),pm_out:round1(a.pm.uit),aadt:Math.round(a.aadt),
+     program:JSON.stringify(b.bands)}});});
+ zones.forEach(z=>feats.push({type:'Feature',geometry:{type:'Polygon',coordinates:[z.ll.map(p=>[round6(p.lng),round6(p.lat)]).concat([[round6(z.ll[0].lng),round6(z.ll[0].lat)]])]},
+   properties:{kind:z.cat,label:ZTYPES[z.cat].label,area_m2:Math.round(z.area)}}));
+ roads.forEach(rd=>{const cfg=configById(rd.configId), L=roadLengthM(rd.line), w=cfg?configWidth(cfg.elements):0;
+  feats.push({type:'Feature',geometry:{type:'LineString',coordinates:rd.line.map(p=>[round6(p.lng),round6(p.lat)])},
+   properties:{kind:'road',name:rd.name,layout:cfg?cfg.name:'',width_m:round1(w),length_m:Math.round(L),area_m2:Math.round(L*w),
+     profile:cfg?cfg.elements.map(e=>`${(ELEM[e.t]||{}).label||e.t} ${e.w}m`).join(' | '):''}});});
+ dl(JSON.stringify({type:'FeatureCollection',name:val('pname'),
+   crs:{type:'name',properties:{name:'urn:ogc:def:crs:OGC:1.3:CRS84'}},features:feats},null,2),
+   slug(val('pname'))+'_masterplan.geojson','application/geo+json');
+}
+function exportCSV(){
+ const T=window._T||{};
+ const rows=['sep=;','Gebouw;Functie;Subtype/Type;Lagen;BVO m²;Omvang;Eenheid'];
+ buildings.forEach(b=>b.bands.forEach(band=>{const gfa=b.area*(band.floors||0),r=bandRow(b,band);
+   rows.push([b.name,FN[band.fn].label,band.woningtype||band.sub||'',band.floors,Math.round(gfa),Math.round(r.omvang),FN[band.fn].eenheid].join(';'));}));
+ rows.push('');
+ rows.push(['TOTAAL','Ochtendspits',fmt0(T.am?.in+T.am?.uit),'Avondspits',fmt0(T.pm?.in+T.pm?.uit),'AADT',fmt0(T.aadt)].join(';'));
+ dl(rows.join('\n'),slug(val('pname'))+'_programma.csv','text/csv');
+}
+function snapshot(){
+ return {v:1,pname:val('pname'),tab:curTab,gebied:val('gebied'),dag:val('dag'),amHour:val('amHour'),pmHour:val('pmHour'),
+   rates:Object.fromEntries(Object.keys(RATE0).map(fn=>[fn,getRate(fn)])),
+   r_land:val('r_land'),r_weg:val('r_weg'),r_park:val('r_park'),r_landarea:val('r_landarea'),r_fees:val('r_fees'),
+   r_ugrate:val('r_ugrate'),r_ugspace:val('r_ugspace'),
+   v_carred:val('v_carred'),v_combi:val('v_combi'),v_norm:val('v_norm'),v_deel:val('v_deel'),v_deelratio:val('v_deelratio'),
+   view:{c:map?[map.getCenter().lat,map.getCenter().lng]:null,z:map?map.getZoom():14},
+   buildings:buildings.map(b=>({id:b.id,name:b.name,ll:b.ll,area:b.area,ugLevels:b.ugLevels||0,bands:b.bands})),
+   zones:zones.map(z=>({id:z.id,cat:z.cat,ll:z.ll,area:z.area})),
+   roads:roads.map(r=>({id:r.id,name:r.name,line:r.line,configId:r.configId})),
+   roadConfigs:roadConfigs.map(c=>({id:c.id,name:c.name,elements:c.elements.map(e=>({...e}))})),
+   kencijfers:Kdirty?K:undefined,
+   grid:{on:grid.on,snap:grid.snap,angle:grid.angle,size:grid.size,origin:grid.origin},
+   showFacades,
+   bid,zid,rdid,rcid};
+}
+// Opslaan: een geopend of eerder bewaard bestand wordt overschreven (File System Access API, Chrome/Edge).
+// Shift+klik = opslaan als. Browsers zonder die API (Firefox, Safari) downloaden zoals voorheen.
+let projHandle=null;
+const FS_OK=!!(window.showOpenFilePicker&&window.showSaveFilePicker);
+const JSON_TYPES=[{description:'Masterplan-project',accept:{'application/json':['.json']}}];
+function setHandle(h){projHandle=h;const b=document.getElementById('btnSave');
+ if(b)b.title=h?'Opslaan in '+h.name+' (overschrijven) — Shift+klik: opslaan als':'Project opslaan (.json) — Shift+klik: opslaan als';}
+function flash(msg){let t=document.getElementById('mpd_flash');
+ if(!t){t=document.createElement('div');t.id='mpd_flash';t.style.cssText='position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#1d2b36;color:#fff;padding:8px 14px;border-radius:6px;font-size:13px;z-index:9999;transition:opacity .3s';document.body.appendChild(t);}
+ t.textContent=msg;t.style.opacity=1;clearTimeout(t._h);t._h=setTimeout(()=>t.style.opacity=0,2400);}
+async function saveFile(e){
+ const txt=JSON.stringify(snapshot(),null,2), naam=slug(val('pname'))+'.json';
+ if(!FS_OK){dl(txt,naam,'application/json');return;}
+ try{
+  let h=(e&&e.shiftKey)?null:projHandle;
+  if(h&&h.queryPermission&&(await h.queryPermission({mode:'readwrite'}))!=='granted'&&(await h.requestPermission({mode:'readwrite'}))!=='granted')h=null;
+  if(!h)h=await window.showSaveFilePicker({suggestedName:projHandle?projHandle.name:naam,types:JSON_TYPES});
+  const w=await h.createWritable(); await w.write(txt); await w.close();
+  setHandle(h); flash('Opgeslagen in '+h.name);
+ }catch(err){if(err&&err.name==='AbortError')return; alert('Opslaan mislukt: '+err+'. Het project wordt gedownload.'); dl(txt,naam,'application/json');}
+}
+async function openFile(){
+ if(!FS_OK){document.getElementById('imp').click();return;}
+ try{const [h]=await window.showOpenFilePicker({types:JSON_TYPES,multiple:false});
+  const f=await h.getFile(); restore(JSON.parse(await f.text())); setHandle(h); flash('Geopend: '+h.name);}
+ catch(err){if(err&&err.name==='AbortError')return; alert('Kon bestand niet lezen: '+err);}
+}
+function loadFile(e){setHandle(null);const f=e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{try{restore(JSON.parse(rd.result));}catch(err){alert('Kon bestand niet lezen: '+err);}};rd.readAsText(f);e.target.value='';}
+function restore(d){
+ setv('pname',d.pname||'Masterplan');setv('gebied',d.gebied??8);setv('dag',d.dag||'weekdag');
+ setv('amHour',d.amHour??8);setv('pmHour',d.pmHour??17);
+ if(d.rates)Object.keys(d.rates).forEach(fn=>{const el=document.getElementById('rate_'+fn);if(el)el.value=d.rates[fn];});
+ ['r_land','r_weg','r_park','r_landarea','r_fees','r_ugrate','r_ugspace','v_carred','v_combi','v_norm','v_deel','v_deelratio'].forEach(k=>{if(d[k]!==undefined)setv(k,d[k]);});
+ // clear
+ buildings.forEach(b=>drawnItems.removeLayer(b.layer));zones.forEach(z=>drawnItems.removeLayer(z.layer));
+ roads.forEach(r=>{drawnItems.removeLayer(r.layer);if(r.ribbon)roadLayer.removeLayer(r.ribbon);});
+ buildings=[];zones=[];roads=[];
+ if(d.roadConfigs&&d.roadConfigs.length)roadConfigs=d.roadConfigs.map(c=>({id:c.id,name:c.name,elements:c.elements.map(e=>({...e}))}));
+ if(d.kencijfers){K=JSON.parse(JSON.stringify(d.kencijfers));Kdirty=true;} else {K=JSON.parse(JSON.stringify(K0));Kdirty=false;}
+ if(kencOpen)renderKenc();
+ if(d.grid){Object.assign(grid,d.grid);
+   const set=(id,v)=>{const e=document.getElementById(id);if(e){if(e.type==='checkbox')e.checked=!!v;else e.value=v;}};
+   set('grid_on',grid.on);set('grid_snap',grid.snap);set('grid_size',grid.size);set('grid_angle',grid.angle);
+   const av=document.getElementById('grid_angle_v');if(av)av.textContent=Math.round(grid.angle)+'°';
+   drawGrid();}
+ showFacades=!!d.showFacades; const fc=document.getElementById('show_facades'); if(fc)fc.checked=showFacades;
+ (d.buildings||[]).forEach(b=>{const layer=L.polygon(b.ll,styleFor('building'));layer._mpRef={kind:'b',id:b.id};drawnItems.addLayer(layer);
+   buildings.push({id:b.id,name:b.name,ll:b.ll,area:b.area||polyAreaM2(b.ll),ugLevels:b.ugLevels||0,bands:b.bands,layer});});
+ (d.zones||[]).forEach(z=>{const layer=L.polygon(z.ll,styleFor(z.cat));layer._mpRef={kind:'z',id:z.id};drawnItems.addLayer(layer);
+   zones.push({id:z.id,cat:z.cat,ll:z.ll,area:z.area||polyAreaM2(z.ll),layer});});
+ (d.roads||[]).forEach(r=>{const layer=L.polyline(r.line,{color:'#263238',weight:2,opacity:.9,dashArray:'6 5'});layer._mpRef={kind:'r',id:r.id};drawnItems.addLayer(layer);
+   const road={id:r.id,name:r.name,line:r.line,configId:r.configId,layer,ribbon:null};roads.push(road);buildRibbon(road);});
+ bid=d.bid||(Math.max(0,...buildings.map(b=>b.id))+1);
+ zid=d.zid||(Math.max(0,...zones.map(z=>z.id))+1);
+ rdid=d.rdid||(Math.max(0,...roads.map(r=>r.id))+1);
+ rcid=d.rcid||(Math.max(0,...roadConfigs.map(c=>c.id))+1);
+ if(d.view&&d.view.c)map.setView(d.view.c,d.view.z||16);
+ else if(buildings.length||roads.length)map.fitBounds(drawnItems.getBounds(),{padding:[40,40]});
+ if(d.tab)setTab(d.tab);
+ recompute();
+}
+function wipe(){if(!confirm('Alles wissen?'))return;setHandle(null);localStorage.removeItem(LS);
+ buildings.forEach(b=>drawnItems.removeLayer(b.layer));zones.forEach(z=>drawnItems.removeLayer(z.layer));
+ roads.forEach(r=>{drawnItems.removeLayer(r.layer);if(r.ribbon)roadLayer.removeLayer(r.ribbon);});
+ buildings=[];zones=[];roads=[];bid=1;zid=1;rdid=1;K=JSON.parse(JSON.stringify(K0));Kdirty=false;if(kencOpen)renderKenc();recompute();}
+function save(){try{localStorage.setItem(LS,JSON.stringify(snapshot()));}catch(e){}}
+
+// ── helpers ──
+// ── Rapport: A4-document in een nieuw tabblad, met dezelfde (berekende) tabellen als de tool ──
+function openReport(){
+ if(typeof recompute==='function')recompute();
+ if(typeof render3D==='function')render3D();
+ const H=id=>{const el=document.getElementById(id);return el?el.innerHTML:'';};
+ const T=id=>{const el=document.getElementById(id);return el?el.textContent:'';};
+ const opt=id=>{const el=document.getElementById(id);return el&&el.selectedIndex>=0?el.options[el.selectedIndex].text:'';};
+ const tab=id=>`<table class="mini">${H(id)}</table>`;
+ const pname=val('pname')||'Masterplan';
+ const datum=new Date().toLocaleDateString('nl-BE',{day:'numeric',month:'long',year:'numeric'});
+ // 3D-model (SVG met ondergrond), op ware verhoudingen
+ const svgEl=document.querySelector('#threed svg');
+ let svg3d='';
+ if(svgEl){const c=svgEl.cloneNode(true);c.removeAttribute('style');c.setAttribute('width','100%');
+   c.setAttribute('preserveAspectRatio','xMidYMid meet');c.style.cssText='width:100%;height:auto;max-height:118mm;display:block';
+   svg3d=c.outerHTML;}
+ // bouwprogramma per gebouw
+ let bouw='<tr><th>Gebouw</th><th>Grondopp. (m²)</th><th>Lagen</th><th style="text-align:left">Programma</th><th>BVO (m²)</th><th>Eenheden</th><th>Ondergronds</th></tr>';
+ let sg=0,sb=0;
+ buildings.forEach(b=>{const a=b._agg||{};const N=b.bands.reduce((s,x)=>s+(x.floors||0),0);
+   const prog=b.bands.filter(x=>x.floors).map(x=>{const f=FN[x.fn]||{label:x.fn};
+     const extra=x.fn==='wonen'?` (${esc(x.woningtype||'')}, ${fmt0(x.dwSize)} m²/woning)`:(x.sub?` (${esc(x.sub)})`:'')+(f.mode==='unit'&&x.driver&&f.eenheid&&!/m²/.test(f.eenheid)?` · ${fmt0(x.driver)} ${esc(f.eenheid)}`:'');
+     return `${x.floors} × ${esc(f.label)}${extra}`;}).join('<br>');
+   sg+=b.area||0; sb+=a.gfa||0;
+   bouw+=`<tr><td>${esc(b.name)}</td><td>${fmt0(b.area)}</td><td>${N}</td><td style="text-align:left">${prog||'—'}</td><td>${fmt0(a.gfa||0)}</td><td>${a.units?fmt1(a.units):'—'}</td><td>${b.ugLevels?b.ugLevels+' laag/lagen':'—'}</td></tr>`;});
+ bouw+=`<tr class="tot"><td>Totaal</td><td>${fmt0(sg)}</td><td></td><td></td><td>${fmt0(sb)}</td><td></td><td></td></tr>`;
+ const scen=[['Autoverkeer-reductie (mobiliteitsmaatregelen)',(val('v_carred')||0)+' %'],['Combinatiefactor parkeren',val('v_combi')],
+   ['Parkeernorm',opt('v_norm')],['Deelwagens',val('v_deel')+' (1 deelwagen vervangt '+val('v_deelratio')+' privéwagens)']]
+   .map(([k,v])=>`<tr><td>${k}</td><td>${esc(v)}</td></tr>`).join('');
+ const css=`
+ :root{--ink:#1f2420;--mut:#6b7168;--line:#e2e5df;--acc:#0d7c6e;--am:#2f80ed;--pm:#e8500a;--aadt:#5b3fc9}
+ *{box-sizing:border-box} body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);font-size:10.5pt;line-height:1.4;background:#eef0ec}
+ .page{width:210mm;margin:8mm auto;background:#fff;padding:16mm 16mm 14mm;box-shadow:0 2px 10px rgba(0,0,0,.08)}
+ .bar{position:sticky;top:0;background:#0d7c6e;color:#fff;padding:8px 14px;display:flex;gap:10px;align-items:center;font-size:13px;z-index:5}
+ .bar button{cursor:pointer;border:0;border-radius:6px;padding:6px 12px;font-weight:600;background:#fff;color:#0d7c6e}
+ .kop{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid var(--acc);padding-bottom:8px;margin-bottom:14px}
+ .kop h1{margin:0;font-size:20pt;color:var(--acc)} .kop .meta{font-size:9pt;color:var(--mut);text-align:right}
+ h2{font-size:12.5pt;color:var(--acc);margin:16px 0 6px;border-bottom:1px solid var(--line);padding-bottom:3px}
+ table.mini{width:100%;border-collapse:collapse;font-size:9.5pt;margin:4px 0 8px}
+ table.mini th,table.mini td{border-bottom:1px solid var(--line);padding:3px 6px;text-align:right;vertical-align:top}
+ table.mini th:first-child,table.mini td:first-child{text-align:left}
+ table.mini th{color:var(--mut);font-weight:600;font-size:8.5pt;text-transform:uppercase;letter-spacing:.3px;background:#f6f7f4}
+ table.mini tr.tot td{font-weight:700;border-top:1.5px solid #c9cec5}
+ .foot-note{color:var(--mut);font-size:8.5pt} .empty{color:var(--mut)} .hint{color:var(--mut);font-size:8.5pt;margin:4px 0}
+ .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:6px 0}
+ .kpi{border:1px solid var(--line);border-top:4px solid var(--am);border-radius:6px;padding:8px;text-align:center}
+ .kpi.pm{border-top-color:var(--pm)} .kpi.ad{border-top-color:var(--aadt)}
+ .kpi .l{font-size:8pt;color:var(--mut);text-transform:uppercase;letter-spacing:.4px} .kpi .v{font-size:17pt;font-weight:800} .kpi .s{font-size:8.5pt;color:var(--mut)}
+ .two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+ .moneybar{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:4px 0;font-size:9.5pt}
+ .moneybar.tt{font-weight:800;font-size:11pt;border-top:2px solid var(--ink);border-bottom:none;margin-top:4px}
+ .fig{border:1px solid var(--line);border-radius:6px;overflow:hidden;background:#e9ece7}
+ .bron{font-size:8pt;color:var(--mut);border-top:1px solid var(--line);margin-top:14px;padding-top:6px}
+ .avoid{break-inside:avoid}
+ @page{size:A4;margin:12mm}
+ @media print{body{background:#fff}.bar{display:none}.page{width:auto;margin:0;padding:0;box-shadow:none}h2{break-after:avoid}}`;
+ const html=`<!DOCTYPE html><html lang="nl"><head><meta charset="utf-8"><title>${esc(pname)} — rapport Masterplan Designer</title><style>${css}</style></head><body>
+ <div class="bar"><b>Rapport</b><span style="flex:1"></span><button onclick="print()">Afdrukken / bewaren als PDF</button></div>
+ <div class="page">
+  <div class="kop"><div><div style="font-size:9pt;color:var(--mut);text-transform:uppercase;letter-spacing:.6px">Masterplan Designer · verkeer · parkeren · kosten</div><h1>${esc(pname)}</h1></div>
+   <div class="meta">${datum}<br>Gebiedstype: ${esc(opt('gebied'))}<br>Maatgevende dag: ${esc(opt('dag'))} · spitsuren ${pad2(+val('amHour'))} u en ${pad2(+val('pmHour'))} u</div></div>
+  ${svg3d?`<h2>Massamodel</h2><div class="fig avoid">${svg3d}</div>`:''}
+  <h2>Bouwprogramma</h2><table class="mini">${bouw}</table>
+  <div class="two avoid"><div><h2>Programma per functie</h2>${tab('progtab')}</div><div><h2>Ruimtebalans</h2>${tab('zonetab')}</div></div>
+  <h2>Verkeersgeneratie</h2>
+  <div class="kpis avoid">
+   <div class="kpi am"><div class="l">Ochtendspits</div><div class="v">${esc(T('k-am'))}</div><div class="s">${esc(T('k-am-s'))}</div></div>
+   <div class="kpi pm"><div class="l">Avondspits</div><div class="v">${esc(T('k-pm'))}</div><div class="s">${esc(T('k-pm-s'))}</div></div>
+   <div class="kpi ad"><div class="l">AADT (mvt/dag)</div><div class="v">${esc(T('k-ad'))}</div><div class="s">auto, 2 richtingen</div></div></div>
+  <div class="hint">${H('gennote')}</div>
+  <div class="two avoid"><div><h2>Etmaalprofiel autoverkeer</h2>${H('profile')}</div><div><h2>Modal split (personen/dag)</h2>${tab('modetab')}</div></div>
+  <div class="two avoid"><div><h2>Verkeer per functie</h2>${tab('fntab')}</div><div><h2>Scenario</h2><table class="mini">${scen}</table></div></div>
+  <div class="avoid"><h2>Productie en attractie per gebouw</h2>${tab('bldtab')}
+   <div class="hint"><b>Attractie</b> = aankomsten, <b>productie</b> = vertrekken. Spits = autobewegingen in het piekuur; AADT = autobewegingen per dag, beide richtingen.</div></div>
+  <div class="two avoid"><div><h2>Parkeren</h2>${tab('parktab')}</div><div><h2>Kostenraming</h2>${H('money')}</div></div>
+  <div class="bron">Kencijfers verkeersgeneratie en parkeren: Richtlijnenboek Mobiliteitseffectenstudies — Mobiliteitstoets &amp; MOBER, Departement MOW Vlaanderen, v3 (dec 2025), hoofdstuk 9. Kencijfers zijn richtwaarden; projectspecifieke cijfers gaan voor. Bouwkosten zijn indicatieve richtprijzen (België 2025). Ondergrond: ${esc(base3D==='kaart'?(BASE_DEFS[baseKey]||{}).attr||'':'© Digitaal Vlaanderen / Esri')}. Gemaakt met de ANYWAYS Masterplan Designer.</div>
+ </div></body></html>`;
+ const url=URL.createObjectURL(new Blob([html],{type:'text/html;charset=utf-8'}));
+ const w=window.open(url,'_blank');
+ if(!w)dl(html,slug(pname)+'_rapport.html','text/html');   // pop-up geblokkeerd: download het rapport
+ setTimeout(()=>URL.revokeObjectURL(url),60000);
+}
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+function val(id){return document.getElementById(id).value;}
+function setv(id,v){const el=document.getElementById(id);if(el)el.value=v;}
+function numv(id,d){const el=document.getElementById(id);const v=el?parseFloat(el.value):NaN;return isNaN(v)?d:v;}
+function selv(id,d){const el=document.getElementById(id);return el?el.value:d;}
+function pad2(n){return String(n).padStart(2,'0');}
+function fmt0(n){return Math.round(n||0).toLocaleString('nl-BE');}
+function fmt1(n){return (Math.round((n||0)*10)/10).toLocaleString('nl-BE');}
+// trip-getal: geheel als integer, anders 1 decimaal. r1() = de getoonde waarde (rond op 1 decimaal) om totalen te laten kloppen.
+function r1(n){return Math.round((n||0)*10)/10;}
+function fmtT(n){const r=r1(n);return Number.isInteger(r)?r.toLocaleString('nl-BE'):r.toLocaleString('nl-BE',{minimumFractionDigits:1,maximumFractionDigits:1});}
+function eur(n){return '€ '+Math.round(n||0).toLocaleString('nl-BE');}
+function round1(n){return Math.round((n||0)*10)/10;}
+function round6(n){return Math.round(n*1e6)/1e6;}
+function slug(s){return (s||'masterplan').toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,'')||'masterplan';}
+function dl(content,name,type){const b=new Blob([content],{type:type+';charset=utf-8'});const u=URL.createObjectURL(b);const a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1500);}
+
+// ── init ──
+document.getElementById('gebied').innerHTML=GEBIEDEN.map((g,i)=>`<option value="${i}"${i===8?' selected':''}>${g}</option>`).join('');
+renderRates();
+initMap();
+setupThreed();
+placeMap();
+(function boot(){try{const d=JSON.parse(localStorage.getItem(LS));if(d&&(d.buildings||d.zones))restore(d);else recompute();}catch(e){recompute();}})();
+let _rsz=null;
+window.addEventListener('resize',()=>{if(map)map.invalidateSize();
+ clearTimeout(_rsz);_rsz=setTimeout(()=>{const p=document.getElementById('pane-programma');if(p&&p.classList.contains('active'))render3D();},180);});
+</script>

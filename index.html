@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tools van Wim Michiels</title>
+<meta name="description" content="Kleine verkeers- en mobiliteitstools die volledig in de browser draaien.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&family=Overpass+Mono:wght@400&display=swap">
+<style>
+:root{--bg:#f2f3f5;--panel:#fff;--fg:#1b2026;--muted:#5b6570;--line:#d3d8de;--accent:#d9520e;
+  --f:"Overpass",system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"Overpass Mono",ui-monospace,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root{--bg:#121518;--panel:#1b1f24;--fg:#e6eaee;--muted:#9aa4ae;--line:#2e353c;--accent:#ff7b36;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 var(--f)}
+.wrap{max-width:920px;margin:0 auto;padding:48px 20px 64px}
+h1{font-size:clamp(28px,5vw,40px);font-weight:800;letter-spacing:-.02em;margin:0 0 6px}
+.lead{color:var(--muted);margin:0 0 32px;max-width:60ch}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+a.tool{display:grid;gap:6px;align-content:start;padding:16px 18px;background:var(--panel);border:1px solid var(--line);border-radius:8px;color:inherit;text-decoration:none}
+a.tool:hover,a.tool:focus-visible{border-color:var(--accent);outline:none}
+a.tool h2{font-size:18px;margin:0;font-weight:800}
+a.tool p{margin:0;color:var(--muted);font-size:14px}
+.meta{font:12px var(--mono);color:var(--muted);display:flex;gap:10px;flex-wrap:wrap}
+.nieuw{color:var(--accent);font-weight:600}
+footer{margin-top:40px;font-size:13px;color:var(--muted)}
+footer a{color:inherit}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <h1>Tools</h1>
+  <p class="lead">Kleine verkeers- en mobiliteitstools. Ze draaien volledig in je browser: je bestanden blijven op je eigen computer.</p>
+  <div class="grid">
+    <a class="tool" href="openlr-werkmelding/">
+      <h2>Werken in mijn straat</h2>
+      <p>Meld werken in een straat en krijg per rijrichting een OpenLR-code en een DATEX II-situatierecord. Met een decoder om OpenLR-codes te ontleden. Demo op het wegennet van Aarschot.</p>
+      <div class="meta"><span class="nieuw">nieuw</span><span>OpenLR · DATEX II</span><span>NL</span></div>
+    </a>
+    <a class="tool" href="tools/kilometre-statistics.html">
+      <h2>Kilometre statistics</h2>
+      <p>Sleep de GeoJSON-bestanden van een ANYWAYS-rapportexport erin en krijg afgelegde kilometers, ritlengtes, wegtypes, de drukste straten en een geschatte reistijd. Export als CSV of Word-rapport.</p>
+      <div class="meta"><span>ANYWAYS</span><span>EN</span></div>
+    </a>
+    <a class="tool" href="tools/masterplan-designer.html">
+      <h2>Masterplan Designer</h2>
+      <p>Schets een masterplan op de kaart: gebouwen, programma en straatprofielen, met 3D-zicht, grondbalans, verplaatsingsgeneratie, parkeervraag en kostenraming. Export naar ANYWAYS.</p>
+      <div class="meta"><span>ANYWAYS</span><span>NL</span></div>
+    </a>
+    <a class="tool" href="tools/isochrones.html">
+      <h2>Isochronen</h2>
+      <p>Vergelijkende isochronen voor de auto op een ANYWAYS-netwerkexport. Laad één of twee scenario's, klik een plaats aan en zie het bereikbare netwerk per tijdsband, of het verschil tussen beide.</p>
+      <div class="meta"><span>ANYWAYS</span><span>FR</span></div>
+    </a>
+    <a class="tool" href="tools/anyways-sumo-routes.html">
+      <h2>ANYWAYS naar SUMO-routes</h2>
+      <p>Laad een toegedeelde ANYWAYS-matrix, zoom in op een kruispunt met verkeerslichten in Geel en download een .rou.xml voor het SUMO-basismodel. Afslagbewegingen worden op de ANYWAYS-volumes per tak gefit.</p>
+      <div class="meta"><span>ANYWAYS · SUMO</span><span>NL</span></div>
+    </a>
+  </div>
+  <footer>De ANYWAYS Academy staat op <a href="https://www.anyways.eu/academy">www.anyways.eu/academy</a>.</footer>
+</main>
+</body>
+</html>

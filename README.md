@@ -1,1 +1,15 @@
 # wimmichiels76.github.io
+
+Kleine verkeers- en mobiliteitstools die volledig in de browser draaien: https://wimmichiels76.github.io/
+
+| Pad | Tool |
+|---|---|
+| `openlr-werkmelding/` | Werken in mijn straat: meldingen met OpenLR (binair v3) en DATEX II v3. Encoder/decoder in `openlr.js`. Gegenereerd met `_bouw/naar_github.py` uit de R&D-map. |
+| `tools/kilometre-statistics.html` | Kilometerstatistieken uit een ANYWAYS-rapportexport |
+| `tools/masterplan-designer.html` | Masterplan Designer |
+| `tools/isochrones.html` | Vergelijkende isochronen op een ANYWAYS-netwerkexport |
+| `tools/anyways-sumo-routes.html` | ANYWAYS-matrix naar SUMO-routes (Geel) |
+
+De `sprite-ANYWAYS*`-bestanden zijn kaartsprites; laten staan, ze kunnen extern ingeladen worden.
+
+Bronnen: wegennet © OpenStreetMap-bijdragers (ODbL); ondergrond GRB © Digitaal Vlaanderen (Modellicentie Gratis Hergebruik).
