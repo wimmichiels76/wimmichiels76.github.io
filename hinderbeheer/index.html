@@ -1,0 +1,912 @@
+<!doctype html>
+<html lang="nl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>/* basis die een artifact zelf toevoegt */:root{color-scheme:light}body{margin:0;font:14px/1.4 system-ui,-apple-system,'Segoe UI',sans-serif}img{max-width:100%}[hidden]{display:none!important}.leaflet-container img.leaflet-tile{max-width:none!important;max-height:none!important}</style>
+<title>Hinderbeheer Aarschot</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700;800&family=Overpass+Mono:wght@400;600;700&display=swap">
+<style>
+/* Layout: kopbalk met rolkeuze · kaart links (breed) · dossierpaneel rechts; overleg als tweede tabblad. Zelfde familie als de verkeerscentrum-demo. */
+:root{
+  --bg:#e9edf1; --panel:#ffffff; --panel2:#f4f6f8; --line:#d3dae2; --fg:#15202b; --muted:#5a6775;
+  --accent:#1c4f9c; --accent-fg:#ffffff; --accent-soft:#dfe8f6;
+  --ok:#1e9a52; --mid:#b98a00; --warn:#df7a12; --crit:#cf3329; --info:#3a6fb8; --violet:#7a4fb5; --grey:#7d8894;
+  --map-filter:none; --shadow:0 1px 2px rgba(20,32,48,.07),0 6px 18px rgba(20,32,48,.06);
+  --f-ui:'Overpass',system-ui,'Segoe UI',sans-serif; --f-mono:'Overpass Mono',ui-monospace,Consolas,monospace;
+  --r:10px;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0d1218; --panel:#151c24; --panel2:#1b232d; --line:#2a3543; --fg:#e3e8ee; --muted:#8c99a8;
+  --accent:#6b9be6; --accent-fg:#0a1220; --accent-soft:#1e2c43;
+  --ok:#3fc47d; --mid:#e0c442; --warn:#f3973c; --crit:#ff5c50; --info:#77a6ec; --violet:#a986e0; --grey:#8a96a3;
+  --map-filter:invert(1) hue-rotate(180deg) brightness(.8) contrast(.86) saturate(.5);
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 6px 18px rgba(0,0,0,.25); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0d1218; --panel:#151c24; --panel2:#1b232d; --line:#2a3543; --fg:#e3e8ee; --muted:#8c99a8;
+  --accent:#6b9be6; --accent-fg:#0a1220; --accent-soft:#1e2c43;
+  --ok:#3fc47d; --mid:#e0c442; --warn:#f3973c; --crit:#ff5c50; --info:#77a6ec; --violet:#a986e0; --grey:#8a96a3;
+  --map-filter:invert(1) hue-rotate(180deg) brightness(.8) contrast(.86) saturate(.5);
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 6px 18px rgba(0,0,0,.25); color-scheme:dark}
+
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:14.5px/1.45 var(--f-ui)}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.app{height:100%;display:flex;flex-direction:column;padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:max(12px,env(safe-area-inset-right,0px));padding-block:10px;box-sizing:border-box;gap:10px}
+
+/* kop */
+.top{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.brand{display:flex;flex-direction:column;line-height:1.15}
+.brand .k{font:700 10.5px var(--f-mono);text-transform:uppercase;letter-spacing:.1em;color:var(--accent)}
+.brand b{font-size:20px;font-weight:800}
+.seg{display:flex;background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:3px;gap:2px}
+.seg button{border:0;background:none;padding:6px 11px;border-radius:7px;font-weight:700;font-size:13px;color:var(--muted);white-space:nowrap}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg)}
+.seg.roles button[aria-pressed="true"]{background:var(--rc);color:#fff}
+.peil{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted)}
+.peil input[type=date]{background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:4px 7px;font:600 12.5px var(--f-mono)}
+.sp{flex:1}
+.lnk{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:6px 10px;font-weight:700;font-size:12.5px}
+
+/* hoofdgrid */
+.main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 470px;gap:10px}
+.mapbox{position:relative;border-radius:var(--r);overflow:hidden;border:1px solid var(--line);background:var(--panel2);min-height:300px}
+#map{position:absolute;inset:0}
+.pane{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);display:flex;flex-direction:column;min-height:0;box-shadow:var(--shadow)}
+.pane .scroll{overflow:auto;padding:14px 16px 18px;min-height:0;flex:1}
+.pane-h{padding:12px 16px 10px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pane-h h2{margin:0;font-size:15px;font-weight:800}
+
+/* rolbanner */
+.rolhint{border-left:4px solid var(--rc);background:color-mix(in srgb,var(--rc) 9%,var(--panel));padding:9px 12px;border-radius:6px;font-size:13px;margin-bottom:12px}
+.rolhint b{display:block;font-size:12px;font-family:var(--f-mono);text-transform:uppercase;letter-spacing:.07em;color:var(--rc)}
+
+/* lijst */
+.qhead{font:700 11px var(--f-mono);text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:14px 0 6px;display:flex;justify-content:space-between}
+.qhead:first-child{margin-top:0}
+.drow{display:grid;grid-template-columns:6px minmax(0,1fr) auto;gap:10px;align-items:start;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);text-align:left;width:100%;margin-bottom:6px}
+.drow:hover{border-color:var(--accent)}
+.drow .bar{align-self:stretch;border-radius:3px;background:var(--sc)}
+.drow b{display:block;font-size:14px;line-height:1.25}
+.drow .m{font-size:12.5px;color:var(--muted)}
+.drow .r{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.pill{display:inline-flex;align-items:center;gap:5px;font:700 10.5px/1 var(--f-mono);text-transform:uppercase;letter-spacing:.05em;padding:4px 7px;border-radius:20px;background:color-mix(in srgb,var(--sc) 15%,var(--panel));color:var(--sc);white-space:nowrap}
+.pill::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--sc)}
+.warnchip{font:700 10.5px/1 var(--f-mono);padding:4px 6px;border-radius:5px;background:color-mix(in srgb,var(--warn) 16%,var(--panel));color:var(--warn);white-space:nowrap}
+.mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+
+/* detail */
+.dhead{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
+.dhead .id{font:700 11px var(--f-mono);color:var(--muted);letter-spacing:.06em}
+.dhead h3{margin:0;font-size:19px;line-height:1.2;font-weight:800;text-wrap:balance}
+.dhead .meta{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12.5px;color:var(--muted)}
+.flow{display:flex;gap:2px;margin:8px 0 4px}
+.flow span{flex:1;height:5px;border-radius:2px;background:var(--line)}
+.flow span.on{background:var(--sc)}
+.flowl{display:flex;justify-content:space-between;font:600 9.5px var(--f-mono);color:var(--muted);text-transform:uppercase}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:7px 11px;font-weight:700;font-size:13px}
+.btn:hover{border-color:var(--accent)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.btn.sm{padding:4px 8px;font-size:12px;border-radius:6px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.sec{border:1px solid var(--line);border-radius:9px;margin-top:10px;overflow:hidden}
+.sec>header{display:flex;align-items:center;gap:8px;padding:9px 12px;background:var(--panel2);border-bottom:1px solid var(--line)}
+.sec>header h4{margin:0;font-size:13.5px;font-weight:800;flex:1}
+.sec>header .own{font:700 10px var(--f-mono);text-transform:uppercase;letter-spacing:.06em;color:var(--oc);border:1px solid color-mix(in srgb,var(--oc) 45%,transparent);border-radius:4px;padding:2px 5px}
+.sec .body{padding:10px 12px;font-size:13.5px}
+.sec.mine{border-color:color-mix(in srgb,var(--rc) 55%,var(--line))}
+.sec.mine>header{background:color-mix(in srgb,var(--rc) 8%,var(--panel2))}
+dl.kv{display:grid;grid-template-columns:132px minmax(0,1fr);gap:4px 10px;margin:0}
+dl.kv dt{color:var(--muted);font-size:12.5px}
+dl.kv dd{margin:0}
+.empty{color:var(--muted);font-style:italic;font-size:13px}
+table.t{width:100%;border-collapse:collapse;font-size:12.5px}
+table.t th{text-align:left;font:700 10.5px var(--f-mono);text-transform:uppercase;color:var(--muted);padding:4px 6px;border-bottom:1px solid var(--line)}
+table.t td{padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+table.t td.n{text-align:right;font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.mrow{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:9px;padding:8px 0;border-bottom:1px solid var(--line);align-items:start}
+.mrow:last-child{border-bottom:0}
+.mico{width:28px;height:28px;border-radius:6px;display:grid;place-items:center;color:#fff;font:800 11px var(--f-mono);background:var(--mc)}
+.mrow b{font-size:13.5px}
+.mrow .m{font-size:12.5px;color:var(--muted)}
+.fiche{background:var(--panel2);border-radius:8px;padding:12px 14px;font-size:13.5px;line-height:1.5}
+.fiche h5{margin:10px 0 2px;font:700 11px var(--f-mono);text-transform:uppercase;letter-spacing:.07em;color:var(--muted)}
+.fiche h5:first-child{margin-top:0}
+.fiche p{margin:0}
+.fiche ul{margin:2px 0 0;padding-left:18px}
+.ta{width:100%;box-sizing:border-box;min-height:180px;border:1px solid var(--line);border-radius:8px;padding:9px;background:var(--panel);font:13px/1.5 var(--f-ui);resize:vertical}
+.cflag{border:1px solid color-mix(in srgb,var(--warn) 50%,var(--line));background:color-mix(in srgb,var(--warn) 8%,var(--panel));border-radius:8px;padding:8px 11px;font-size:13px;margin-top:8px}
+.cflag b{color:var(--warn)}
+.log{font-size:12px;color:var(--muted)}
+.log div{padding:2px 0}
+
+/* overleg */
+.ovl{display:grid;grid-template-columns:300px minmax(0,1fr);gap:10px;flex:1;min-height:0}
+.mtg{border:1px solid var(--line);border-radius:8px;padding:9px 11px;margin-bottom:6px;background:var(--panel);text-align:left;width:100%}
+.mtg[aria-current="true"]{border-color:var(--accent);background:var(--accent-soft)}
+.mtg b{display:block}
+.mtg .m{font-size:12.5px;color:var(--muted)}
+.agp{border:1px solid var(--line);border-radius:9px;margin-top:12px}
+.agp>header{padding:9px 12px;background:var(--panel2);border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.agp>header b{flex:1;min-width:0}
+.agp .body{padding:10px 12px}
+.bes{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:8px;padding:7px 0;border-top:1px dashed var(--line);font-size:13px;align-items:start}
+.bes .chk{width:16px;height:16px;border-radius:4px;border:2px solid var(--line);margin-top:2px}
+.bes .chk.on{background:var(--ok);border-color:var(--ok)}
+.bes .m{font-size:12px;color:var(--muted)}
+
+/* tekenbalk */
+.drawbar{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:1200;background:var(--panel);border:1px solid var(--accent);border-radius:10px;padding:8px 10px;display:flex;gap:8px;align-items:center;box-shadow:var(--shadow);font-size:13px;max-width:calc(100% - 24px);flex-wrap:wrap}
+.legend{position:absolute;left:10px;bottom:22px;z-index:1000;background:color-mix(in srgb,var(--panel) 92%,transparent);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:11.5px;display:grid;gap:3px;max-width:230px}
+.legend i{display:inline-block;width:18px;height:4px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.legend .dash{background:repeating-linear-gradient(90deg,var(--warn) 0 5px,transparent 5px 8px)}
+
+/* modaal */
+.modal{position:fixed;inset:0;z-index:3000;background:color-mix(in srgb,#000 45%,transparent);display:grid;place-items:center;padding:16px}
+.dlg{background:var(--panel);border-radius:12px;max-width:620px;width:100%;max-height:90vh;display:flex;flex-direction:column;box-shadow:var(--shadow);border:1px solid var(--line)}
+.dlg header{padding:14px 18px;border-bottom:1px solid var(--line);font-weight:800;font-size:16px}
+.dlg .fb{padding:12px 18px;overflow:auto;display:grid;grid-template-columns:1fr 1fr;gap:10px 12px}
+.dlg .fb .full{grid-column:1/-1}
+.dlg label{display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:700;color:var(--muted)}
+.dlg input,.dlg select,.dlg textarea{border:1px solid var(--line);border-radius:7px;padding:7px 9px;background:var(--panel2);font-weight:400;font-size:13.5px;color:var(--fg)}
+.dlg textarea{min-height:70px;resize:vertical}
+.dlg footer{padding:12px 18px;border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.dlg .hint{grid-column:1/-1;font-size:12px;color:var(--muted);background:var(--panel2);border-radius:6px;padding:7px 9px}
+
+/* kaartmarkers */
+.mk{width:24px;height:24px;border-radius:6px;display:grid;place-items:center;color:#fff;font:800 10px var(--f-mono);border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.35)}
+.mk.vri{border-radius:50%;width:18px;height:18px;font-size:8px;background:#2f3a46}
+.mk.vri.hit{background:var(--violet);width:24px;height:24px;font-size:9.5px}
+.mk.d{border-radius:50% 50% 50% 4px;width:26px;height:26px;font-size:10px}
+
+/* Leaflet-basis (stylesheet inline: externe CSS laadt niet in een artifact) */
+.leaflet-pane,.leaflet-tile,.leaflet-marker-icon,.leaflet-marker-shadow,.leaflet-tile-container,.leaflet-pane>svg,.leaflet-pane>canvas,.leaflet-zoom-box,.leaflet-image-layer,.leaflet-layer{position:absolute;left:0;top:0}
+.leaflet-container{overflow:hidden;-webkit-tap-highlight-color:transparent;font-family:var(--f-ui);outline-offset:1px}
+.leaflet-container img.leaflet-image-layer,.leaflet-container .leaflet-marker-pane img{max-width:none!important;max-height:none!important}
+.leaflet-marker-icon,.leaflet-image-layer,.leaflet-pane>svg path{-webkit-user-select:none;user-select:none}
+.leaflet-pane{z-index:400}.leaflet-tile-pane{z-index:200}.leaflet-overlay-pane{z-index:400}.leaflet-shadow-pane{z-index:500}.leaflet-marker-pane{z-index:600}.leaflet-tooltip-pane{z-index:650}.leaflet-popup-pane{z-index:700}
+.leaflet-map-pane canvas{z-index:100}.leaflet-map-pane svg{z-index:200}
+.leaflet-zoom-animated{transform-origin:0 0}
+.leaflet-zoom-anim .leaflet-zoom-animated{transition:transform .25s cubic-bezier(0,0,.25,1)}
+.leaflet-zoom-anim .leaflet-zoom-hide{visibility:hidden}
+.leaflet-interactive{cursor:pointer}
+.leaflet-grab{cursor:grab}.leaflet-dragging .leaflet-grab{cursor:grabbing}
+.leaflet-crosshair,.leaflet-crosshair .leaflet-interactive{cursor:crosshair}
+.leaflet-pane>svg path{pointer-events:none}.leaflet-pane>svg path.leaflet-interactive,.leaflet-marker-icon.leaflet-interactive{pointer-events:visiblePainted;pointer-events:auto}
+.leaflet-control{position:relative;z-index:800;pointer-events:auto;float:left;clear:both}
+.leaflet-top,.leaflet-bottom{position:absolute;z-index:1000;pointer-events:none}
+.leaflet-top{top:0}.leaflet-right{right:0}.leaflet-bottom{bottom:0}.leaflet-left{left:0}
+.leaflet-right .leaflet-control{float:right;margin-right:10px}.leaflet-top .leaflet-control{margin-top:10px}.leaflet-bottom .leaflet-control{margin-bottom:0}
+.leaflet-bar{border-radius:6px;border:1px solid var(--line);overflow:hidden;box-shadow:var(--shadow)}
+.leaflet-bar a{display:block;width:30px;height:30px;line-height:30px;text-align:center;text-decoration:none;color:var(--fg);background:var(--panel);font:700 17px/30px var(--f-ui)}
+.leaflet-bar a+a{border-top:1px solid var(--line)}
+.leaflet-control-attribution{background:color-mix(in srgb,var(--panel) 82%,transparent);color:var(--muted);font-size:10px;padding:1px 6px;margin:0!important}
+.leaflet-tooltip{position:absolute;padding:4px 7px;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:5px;white-space:nowrap;pointer-events:none;box-shadow:var(--shadow);font-size:12px}
+.leaflet-tooltip-top:before,.leaflet-tooltip-bottom:before,.leaflet-tooltip-left:before,.leaflet-tooltip-right:before{display:none}
+.map-bg{filter:var(--map-filter)}
+
+@media (max-width:1000px){
+  .app{height:auto}
+  .main{grid-template-columns:minmax(0,1fr)}
+  .mapbox{height:58vh}
+  .pane .scroll{overflow:visible}
+  .ovl{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:520px){
+  .seg button{padding:6px 8px;font-size:12px}
+  dl.kv{grid-template-columns:minmax(0,1fr)}
+  .dlg .fb{grid-template-columns:minmax(0,1fr)}
+  .legend{display:none}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<div class="app" id="app">
+  <div class="top">
+    <div class="brand"><span class="k">Regio Aarschot · prototype</span><b>Hinderbeheer</b></div>
+    <div class="seg roles" id="roles" role="group" aria-label="Rol"></div>
+    <div class="seg" id="tabs" role="group" aria-label="Weergave">
+      <button data-tab="kaart" aria-pressed="true">Kaart &amp; dossiers</button>
+      <button data-tab="overleg" aria-pressed="false">Overleg</button>
+    </div>
+    <div class="sp"></div>
+    <label class="peil">Toestand op <input type="date" id="peil"></label>
+    <label class="peil"><input type="checkbox" id="alleper"> alle periodes</label>
+    <button class="lnk" id="reset" title="Wis lokale wijzigingen en laad de voorbeelddossiers opnieuw">Voorbeelddata herstellen</button>
+  </div>
+
+  <div class="main" id="vKaart">
+    <div class="mapbox">
+      <div id="map"></div>
+      <div class="drawbar" id="drawbar" hidden></div>
+      <div class="legend" id="legend">
+        <div><i style="background:var(--crit)"></i>inname werf / evenement</div>
+        <div><i class="dash"></i>omleiding</div>
+        <div><i style="background:var(--violet)"></i>VRI-aanpassing</div>
+        <div><i style="background:linear-gradient(90deg,var(--info),var(--crit))"></i>ANYWAYS: minder / meer verkeer</div>
+      </div>
+    </div>
+    <div class="pane">
+      <div class="pane-h" id="paneH"></div>
+      <div class="scroll" id="pane"></div>
+    </div>
+  </div>
+
+  <div class="ovl" id="vOverleg" hidden>
+    <div class="pane"><div class="pane-h"><h2>Overlegmomenten</h2><span class="sp"></span><button class="btn sm" id="newMtg">+ Overleg</button></div><div class="scroll" id="mtgList"></div></div>
+    <div class="pane"><div class="scroll" id="mtgDetail"></div></div>
+  </div>
+</div>
+<div id="modalRoot"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script src="data.js"></script>
+<script>
+/* ================= Basis ================= */
+const A = window.AARSCHOT;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const VANDAAG = '2026-12-02';
+const fd = d => d ? new Date(d+'T12:00').toLocaleDateString('nl-BE',{day:'numeric',month:'short',year:'numeric'}) : '–';
+const fdk = d => d ? new Date(d+'T12:00').toLocaleDateString('nl-BE',{day:'numeric',month:'short'}) : '–';
+const fdl = d => d ? new Date(d+'T12:00').toLocaleDateString('nl-BE',{weekday:'long',day:'numeric',month:'long'}) : '–';
+const addDays = (d,n) => { const x=new Date(d+'T12:00'); x.setDate(x.getDate()+n); return x.toISOString().slice(0,10); };
+const daysBetween = (a,b) => Math.round((new Date(b+'T12:00')-new Date(a+'T12:00'))/864e5);
+const uid = p => p + Math.random().toString(36).slice(2,7);
+
+const CORR = {}; A.corridors.forEach(c => CORR[c.naam] = c);
+const STRATEN = A.corridors.map(c=>c.naam).sort((a,b)=>a.localeCompare(b,'nl'));
+const VRI = {}; A.vri.forEach(v => VRI[v.id] = v);
+
+const ROLLEN = {
+  werfleider:     {naam:'Werfleider',      kleur:'--warn',   uitleg:'Je geeft de werf of het evenement zelf in: wie, wat, wanneer, en vooral de inname van het openbaar domein. Teken de inname op de kaart en dien het dossier in.'},
+  verkeerskundige:{naam:'Verkeerskundige', kleur:'--info',   uitleg:'Je analyseert de impact met ANYWAYS, koppelt die analyse aan het dossier en legt de maatregelen vast: omleidingen, tijdelijke borden, VRI-aanpassingen, dynamische signalisatie, parking en fietsenstalling.'},
+  omgevingsmanager:{naam:'Omgevingsmanager',kleur:'--violet', uitleg:'Je krijgt per dossier een hinderfiche in klare taal, de getroffen straten en een communicatieplan dat aftelt naar de start van de werken.'}
+};
+const STATUS = {
+  concept:      {naam:'Concept',        c:'--grey', stap:0},
+  aangevraagd:  {naam:'Aangevraagd',    c:'--mid',  stap:1},
+  in_analyse:   {naam:'In analyse',     c:'--info', stap:2},
+  voorstel:     {naam:'Naar overleg',   c:'--warn', stap:3},
+  goedgekeurd:  {naam:'Goedgekeurd',    c:'--ok',   stap:4},
+  in_uitvoering:{naam:'In uitvoering',  c:'--crit', stap:5},
+  afgerond:     {naam:'Afgerond',       c:'--grey', stap:6}
+};
+const FLOW = ['Concept','Aanvraag','Analyse','Overleg','Goedgekeurd','Uitvoering','Afgerond'];
+const MTYPE = {
+  omleiding:      {naam:'Omleiding',                 ico:'OML', c:'--warn',   geo:'straten'},
+  verbod:         {naam:'Tijdelijk verbod of gebod', ico:'BRD', c:'--crit',   geo:'punt'},
+  vri:            {naam:'Aanpassing verkeerslichten',ico:'VRI', c:'--violet', geo:'vri'},
+  dms:            {naam:'Dynamische signalisatie',   ico:'DMS', c:'--info',   geo:'punt'},
+  parking:        {naam:'Tijdelijke parking',        ico:'P',   c:'--accent', geo:'punt'},
+  fiets:          {naam:'Tijdelijke fietsenstalling',ico:'FTS', c:'--ok',     geo:'punt'},
+  andere:         {naam:'Andere maatregel',          ico:'…',   c:'--grey',   geo:'punt'}
+};
+const MSTATUS = ['voorgesteld','goedgekeurd','geplaatst','verwijderd'];
+
+/* ================= Voorbeelddata ================= */
+function seed(){
+  return {
+  dossiers:[
+  { id:'D-2026-031', soort:'werf', titel:'Riolering en heraanleg Pastoor Dergentlaan',
+    opdrachtgever:'Stad Aarschot (voorbeeld)', uitvoerder:'Aannemer De Vos (voorbeeld)', werfleider:'Tom Peeters (voorbeeld)', tel:'0470 00 00 01',
+    start:'2026-12-07', eind:'2026-12-18', werkuren:'7.00–17.00, werkdagen', status:'goedgekeurd',
+    inname:{straten:['Pastoor Dergentlaan'], lijnen:[], type:'Volledige afsluiting', omschrijving:'Rijbaan volledig opgebroken over de hele lengte. Voetpad aan de oneven kant blijft open.', voetpad:'Open aan één kant', fietspad:'Afgesloten, fietsers afstappen', parkeren:'Verbod over de hele straat', hulpdiensten:'Doorgang 3 m via werfzone na afspraak', bus:'Geen buslijn in deze straat'},
+    fasen:[{naam:'Fase 1 · opbraak en riolering', start:'2026-12-07', eind:'2026-12-14'},{naam:'Fase 2 · funderering en asfalt', start:'2026-12-15', eind:'2026-12-18'}],
+    analyse:{url:'https://www.anyways.eu/app', project:'Aarschot · werken centrum 2026', basis:'Referentie december 2026', scenario:'Pastoor Dergentlaan afgesloten', datum:'2026-11-18', door:'An Claes (voorbeeld)',
+      reistijd:'+1,5 min op Herseltsesteenweg → station (avondspits)', wachtrij:'max. 90 m op Elisabethlaan richting K05',
+      verschuiving:[{straat:'Elisabethlaan',delta:240},{straat:'Leopoldlaan',delta:110},{straat:'Oostelijke Ring',delta:60},{straat:'Pastoor Dergentlaan',delta:-410},{straat:'Schoolstraat',delta:-35}],
+      conclusie:'Omleiding via Elisabethlaan en Leopoldlaan vangt het verkeer op. Op de Elisabethlaan stijgt de drukte, maar de wachtrij blijft onder de 100 m mits extra groen op K05.'},
+    maatregelen:[
+      {id:'m1', type:'omleiding', titel:'Omleiding via Elisabethlaan – Leopoldlaan', straten:['Elisabethlaan','Leopoldlaan'], status:'goedgekeurd', detail:'Gele omleidingsborden F41 aan beide uiteinden.'},
+      {id:'m2', type:'verbod', titel:'C3 met onderbord "uitgezonderd plaatselijk verkeer"', ll:[50.98912,4.83312], status:'goedgekeurd', detail:'Bord C3 aan de Leopoldlaan en de Elisabethlaan.'},
+      {id:'m3', type:'vri', titel:'K05: extra groen voor Langdorpsesteenweg richting ring', vri:'K05', status:'goedgekeurd', detail:'Programma 4 (avondspits): +8 s groen op tak Langdorpsesteenweg, cyclus 90 s.'},
+      {id:'m4', type:'dms', titel:'Infobord N19 Herseltsesteenweg', ll:[50.9966,4.8371], status:'voorgesteld', detail:'Tekst: "WERKEN P. DERGENTLAAN / 7–18 DEC / VOLG OMLEIDING".'},
+      {id:'m5', type:'parking', titel:'Bewonersparking Bogaardenstraat', ll:[50.98671,4.83792], status:'goedgekeurd', detail:'25 plaatsen voor bewoners met werfkaart.'}
+    ],
+    communicatie:[
+      {id:'c1', datum:'2026-11-16', doelgroep:'Bewoners en handelaars Pastoor Dergentlaan', kanaal:'Bewonersbrief', status:'verstuurd'},
+      {id:'c2', datum:'2026-11-23', doelgroep:'Alle weggebruikers', kanaal:'Aankondigingsborden', status:'verstuurd'},
+      {id:'c3', datum:'2026-11-30', doelgroep:'Scholen en hulpdiensten', kanaal:'E-mail', status:'verstuurd'},
+      {id:'c4', datum:'2026-12-06', doelgroep:'Inwoners Aarschot', kanaal:'Sociale media en app', status:'gepland'}
+    ],
+    log:[{t:'2026-11-04',wie:'werfleider',wat:'Dossier ingediend'},{t:'2026-11-18',wie:'verkeerskundige',wat:'ANYWAYS-analyse gekoppeld, 5 maatregelen'},{t:'2026-11-25',wie:'overleg',wat:'Goedgekeurd op coördinatieoverleg'}]
+  },
+  { id:'E-2026-007', soort:'evenement', titel:'Kerstmarkt Grote Markt',
+    opdrachtgever:'Dienst Evenementen (voorbeeld)', uitvoerder:'Feestcomité (voorbeeld)', werfleider:'Sara Janssens (voorbeeld)', tel:'0470 00 00 02',
+    start:'2026-12-18', eind:'2026-12-20', werkuren:'Vr 16–23 u, za–zo 11–23 u; opbouw 17 dec', status:'voorstel',
+    inname:{straten:['Grote Markt','Martelarenstraat'], lijnen:[], type:'Volledige afsluiting', omschrijving:'Marktkramen op de Grote Markt, podium aan de kant van de Martelarenstraat.', voetpad:'Vrij, evenementzone', fietspad:'Fietsers afstappen in de zone', parkeren:'Alle plaatsen Grote Markt vervallen', hulpdiensten:'Vrije corridor van 4 m langs de oostkant', bus:'Halte Grote Markt verplaatst naar Leuvensestraat'},
+    fasen:[{naam:'Opbouw', start:'2026-12-17', eind:'2026-12-17'},{naam:'Evenement', start:'2026-12-18', eind:'2026-12-20'}],
+    analyse:{url:'https://www.anyways.eu/app', project:'Aarschot · werken centrum 2026', basis:'Referentie december 2026', scenario:'Kerstmarkt + werken Dergentlaan', datum:'2026-11-27', door:'An Claes (voorbeeld)',
+      reistijd:'+2 min door het centrum op zaterdag', wachtrij:'max. 140 m op Leuvensestraat als beide afsluitingen samenvallen',
+      verschuiving:[{straat:'Leuvensestraat',delta:180},{straat:'Diestsestraat',delta:90},{straat:'Demervallei',delta:120},{straat:'Grote Markt',delta:-260},{straat:'Martelarenstraat',delta:-190}],
+      conclusie:'Haalbaar als de werken in de Pastoor Dergentlaan op 17 december klaar zijn. Valt de laatste werfdag samen met de kerstmarkt, dan loopt de Leuvensestraat vast.'},
+    maatregelen:[
+      {id:'m1', type:'verbod', titel:'Toegang verboden, uitgezonderd hulpdiensten', ll:[50.98439,4.83500], status:'voorgesteld', detail:'Nadarafsluiting met bord C3 aan Martelarenstraat en Kardinaal Mercierstraat.'},
+      {id:'m2', type:'parking', titel:'Randparking Demervallei', ll:[50.98338,4.83942], status:'voorgesteld', detail:'Extra 120 plaatsen, pendel te voet 5 min.'},
+      {id:'m3', type:'fiets', titel:'Fietsenstalling Orleansplein', ll:[50.98286,4.83068], status:'voorgesteld', detail:'Mobiele stalling, 150 fietsen, bewaakt vr–zo.'},
+      {id:'m4', type:'dms', titel:'Parkeerverwijzing ring R25', ll:[50.98616,4.84227], status:'voorgesteld', detail:'Bord Oostelijke Ring: "KERSTMARKT / P DEMERVALLEI 120 VRIJ".'}
+    ],
+    communicatie:[],
+    log:[{t:'2026-11-12',wie:'werfleider',wat:'Evenement aangevraagd'},{t:'2026-11-27',wie:'verkeerskundige',wat:'Analyse en 4 maatregelen, voorgelegd aan overleg'}]
+  },
+  { id:'D-2026-034', soort:'werf', titel:'Vervanging gasleiding Leuvensesteenweg (N19)',
+    opdrachtgever:'Netbeheerder (voorbeeld)', uitvoerder:'Nutsaannemer (voorbeeld)', werfleider:'Koen Willems (voorbeeld)', tel:'0470 00 00 03',
+    start:'2027-01-11', eind:'2027-02-05', werkuren:'7.00–16.00, werkdagen', status:'in_analyse',
+    inname:{straten:['Leuvensesteenweg'], lijnen:[], type:'Rijstrookversmalling', omschrijving:'Sleuf in de rechterrijstrook richting Aarschot, werkt in moten van 150 m.', voetpad:'Afgesloten per moot, omleiding over overkant', fietspad:'Fietspad afgesloten per moot', parkeren:'n.v.t.', hulpdiensten:'Rijstrook blijft vrij', bus:'Lijnen 35 en 305: vertraging mogelijk'},
+    fasen:[{naam:'Moten 1–4 (K02 → stadsgrens)', start:'2027-01-11', eind:'2027-01-22'},{naam:'Moten 5–8', start:'2027-01-25', eind:'2027-02-05'}],
+    analyse:null, maatregelen:[
+      {id:'m1', type:'vri', titel:'K02: werfprogramma met langere groenfase N19', vri:'K02', status:'voorgesteld', detail:'Eerste voorstel, nog te toetsen in ANYWAYS.'}
+    ],
+    communicatie:[],
+    log:[{t:'2026-11-20',wie:'werfleider',wat:'Dossier ingediend'},{t:'2026-11-26',wie:'verkeerskundige',wat:'Analyse gestart'}]
+  },
+  { id:'D-2027-002', soort:'werf', titel:'Heraanleg kruispunt Oostelijke Ring × Bekaflaan',
+    opdrachtgever:'Wegbeheerder gewestweg (voorbeeld)', uitvoerder:'Aannemer Wegenbouw (voorbeeld)', werfleider:'Tom Peeters (voorbeeld)', tel:'0470 00 00 01',
+    start:'2027-02-15', eind:'2027-04-30', werkuren:'7.00–18.00, werkdagen; nachtwerk asfalt', status:'aangevraagd',
+    inname:{straten:['Bekaflaan'], lijnen:[[[50.9855,4.8418],[50.9871,4.8422],[50.9888,4.8426]]], type:'Gefaseerd, 1 rijstrook per richting', omschrijving:'Kruispunt K04 wordt een kruispunt met beveiligde fietsoversteken. Bekaflaan 6 weken dicht ter hoogte van de ring.', voetpad:'Open, tijdelijke oversteek', fietspad:'Tijdelijk dubbelrichtingsfietspad', parkeren:'n.v.t.', hulpdiensten:'Doorgang op de ring altijd verzekerd', bus:'Halte Bekaflaan tijdelijk buiten dienst'},
+    fasen:[{naam:'Fase 1 · westkant ring', start:'2027-02-15', eind:'2027-03-19'},{naam:'Fase 2 · oostkant + Bekaflaan dicht', start:'2027-03-22', eind:'2027-04-30'}],
+    analyse:null, maatregelen:[], communicatie:[],
+    log:[{t:'2026-11-29',wie:'werfleider',wat:'Dossier ingediend'}]
+  },
+  { id:'D-2026-029', soort:'werf', titel:'Aansluiting glasvezel Statiestraat',
+    opdrachtgever:'Telecomoperator (voorbeeld)', uitvoerder:'Nutsaannemer (voorbeeld)', werfleider:'Koen Willems (voorbeeld)', tel:'0470 00 00 03',
+    start:'2026-11-30', eind:'2026-12-04', werkuren:'8.00–16.00', status:'goedgekeurd',
+    inname:{straten:['Statiestraat'], lijnen:[], type:'Voetpad en parkeerstrook', omschrijving:'Sleuf in het voetpad, rijbaan blijft vrij.', voetpad:'Tijdelijk voetgangerspad op parkeerstrook', fietspad:'n.v.t.', parkeren:'Parkeerstrook vervalt', hulpdiensten:'Geen hinder', bus:'Geen hinder'},
+    fasen:[], analyse:{url:'', project:'', basis:'', scenario:'', datum:'2026-11-10', door:'An Claes (voorbeeld)', reistijd:'geen meetbaar effect', wachtrij:'–', verschuiving:[], conclusie:'Beperkte inname, geen verkeersanalyse nodig.'},
+    maatregelen:[{id:'m1', type:'verbod', titel:'Parkeerverbod E1 met onderbord periode', ll:[50.98522,4.82715], status:'geplaatst', detail:'48 u vooraf geplaatst.'}],
+    communicatie:[{id:'c1', datum:'2026-11-23', doelgroep:'Bewoners Statiestraat', kanaal:'Bewonersbrief', status:'verstuurd'}],
+    log:[{t:'2026-11-03',wie:'werfleider',wat:'Dossier ingediend'},{t:'2026-11-10',wie:'verkeerskundige',wat:'Geen analyse nodig, parkeerverbod'}]
+  }
+  ],
+  overleggen:[
+    { id:'O-2026-11', datum:'2026-11-25', titel:'Coördinatieoverleg openbaar domein', plaats:'Stadhuis, zaal 2',
+      deelnemers:'Verkeerskundige stad, politie, brandweer, De Lijn, omgevingsmanager, werfleiders (voorbeeld)',
+      punten:[
+        {dossier:'D-2026-031', verslag:'Omleiding via Elisabethlaan besproken. Politie vraagt extra controle op sluipverkeer in de Schoolstraat tijdens de schooluren. De Lijn heeft geen bezwaar.',
+         besluiten:[{id:'b1', tekst:'Dossier goedgekeurd met de voorgestelde maatregelen.', wie:'Verkeerskundige', tegen:'2026-11-25', klaar:true, effect:'goedgekeurd'},
+                    {id:'b2', tekst:'Politie controleert Schoolstraat 7.30–8.30 in week 1.', wie:'Politie', tegen:'2026-12-07', klaar:false}]},
+        {dossier:'E-2026-007', verslag:'Eerste bespreking. De laatste werfdag in de Pastoor Dergentlaan valt samen met de opening van de kerstmarkt.',
+         besluiten:[{id:'b3', tekst:'Aannemer onderzoekt of de asfaltering een dag vroeger kan.', wie:'Werfleider D-2026-031', tegen:'2026-12-04', klaar:false},
+                    {id:'b4', tekst:'Combinatiescenario doorrekenen in ANYWAYS.', wie:'Verkeerskundige', tegen:'2026-12-01', klaar:true}]}
+      ]},
+    { id:'O-2026-12', datum:'2026-12-09', titel:'Coördinatieoverleg openbaar domein', plaats:'Stadhuis, zaal 2',
+      deelnemers:'Verkeerskundige stad, politie, brandweer, De Lijn, omgevingsmanager',
+      punten:[{dossier:'E-2026-007', verslag:'', besluiten:[]},{dossier:'D-2026-034', verslag:'', besluiten:[]}]}
+  ]};
+}
+
+/* ================= Opslag ================= */
+const KEY = 'hinderbeheer-aarschot-v1';
+let S;
+try { S = JSON.parse(localStorage.getItem(KEY)) || seed(); } catch(e){ S = seed(); }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){} };
+let UI = {rol:'verkeerskundige', tab:'kaart', sel:null, peil:VANDAAG, alle:true, mtg:'O-2026-11', draw:null};
+try { Object.assign(UI, JSON.parse(localStorage.getItem(KEY+'-ui'))||{}, {draw:null}); } catch(e){}
+const saveUI = () => { try { localStorage.setItem(KEY+'-ui', JSON.stringify({rol:UI.rol,tab:UI.tab,sel:UI.sel,peil:UI.peil,alle:UI.alle,mtg:UI.mtg})); } catch(e){} };
+const D = id => S.dossiers.find(d=>d.id===id);
+const logIt = (d, wat) => d.log.push({t:VANDAAG, wie:UI.rol, wat});
+
+/* ================= Afgeleiden ================= */
+function effStatus(d, peil=VANDAAG){
+  if (d.status==='goedgekeurd' && peil>=d.start && peil<=d.eind) return 'in_uitvoering';
+  if (d.status==='goedgekeurd' && peil>d.eind) return 'afgerond';
+  return d.status;
+}
+function lijnen(geo){ // straten + vrije lijnen → lijst polylines
+  const out = [];
+  (geo.straten||[]).forEach(n => { if (CORR[n]) out.push(...CORR[n].lines); });
+  (geo.lijnen||[]).forEach(l => out.push(l));
+  return out;
+}
+function punten(d){ return lijnen(d.inname).flat(); }
+function midden(d){
+  const p = punten(d); if (!p.length) return null;
+  return [p.reduce((s,x)=>s+x[0],0)/p.length, p.reduce((s,x)=>s+x[1],0)/p.length];
+}
+const R = 6371000, rad = x=>x*Math.PI/180;
+function dist(a,b){ const dLa=rad(b[0]-a[0]), dLo=rad(b[1]-a[1])*Math.cos(rad((a[0]+b[0])/2)); return R*Math.hypot(dLa,dLo); }
+function minDist(P,Q){ let m=1e9; for(let i=0;i<P.length;i+=1) for(let j=0;j<Q.length;j+=1){ const x=dist(P[i],Q[j]); if(x<m) m=x; } return m; }
+const overlap = (a,b) => a.start<=b.eind && b.start<=a.eind;
+
+// Conflicten: (1) twee innames dicht bij elkaar in dezelfde periode, (2) omleiding van A loopt door de inname van B
+function conflicten(d){
+  const out = [];
+  if (!d.start || !d.eind) return out;
+  const P = punten(d);
+  S.dossiers.forEach(o => {
+    if (o.id===d.id || !o.start || !overlap(d,o) || effStatus(o)==='afgerond') return;
+    const Q = punten(o); if (!P.length || !Q.length) return;
+    const van = d.start>o.start?d.start:o.start, tot = d.eind<o.eind?d.eind:o.eind;
+    const md = minDist(P,Q);
+    if (md < 600) out.push({o, soort:'nabij', txt:`${o.id} ligt op ${Math.round(md/10)*10} m en loopt ook ${van===tot?'op '+fdk(van):'van '+fdk(van)+' tot '+fdk(tot)}`});
+    [[d,o],[o,d]].forEach(([x,y]) => (x.maatregelen||[]).filter(m=>m.type==='omleiding').forEach(m => {
+      const L = lijnen(m).flat(); const Y = (x===d?Q:P);
+      if (L.length && minDist(L,Y) < 40) out.push({o, soort:'omleiding', txt:`Omleiding "${m.titel}" (${x.id}) loopt door de inname van ${y.id}`});
+    }));
+  });
+  return out;
+}
+function geraakteStraten(d){
+  const s = new Set(d.inname.straten||[]);
+  (d.maatregelen||[]).forEach(m => (m.straten||[]).forEach(x=>s.add(x)));
+  (d.analyse?.verschuiving||[]).filter(v=>Math.abs(v.delta)>=80).forEach(v=>s.add(v.straat));
+  // vrije lijnen: dichtste straat zoeken
+  (d.inname.lijnen||[]).forEach(l => l.forEach(p => { const n = dichtsteStraat(p); if (n) s.add(n); }));
+  return [...s];
+}
+function dichtsteStraat(p){
+  let best=null, bd=60;
+  A.corridors.forEach(c => c.lines.forEach(l => l.forEach(q => { const x=dist(p,q); if(x<bd){bd=x;best=c.naam;} })));
+  return best;
+}
+const actief = d => UI.alle ? effStatus(d,UI.peil)!=='afgerond' || d.id===UI.sel : (d.start<=UI.peil && d.eind>=UI.peil) || d.id===UI.sel;
+
+/* ================= Kaart ================= */
+const g = A.grb;
+const map = L.map('map', {minZoom:13.5, maxZoom:18, zoomSnap:.5, zoomDelta:.5, maxBounds:[[g.south,g.west],[g.north,g.east]], maxBoundsViscosity:.8});
+map.zoomControl.setPosition('topright');
+map.attributionControl.setPrefix(false).addAttribution('Ondergrond © Digitaal Vlaanderen (GRB) · wegen © OpenStreetMap-bijdragers');
+L.tileLayer('https://geo.api.vlaanderen.be/GRB/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=grb_bsk_grijs&STYLE=&FORMAT=image/png&TILEMATRIXSET=GoogleMapsVL&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}', {className:'map-bg', maxZoom:19}).addTo(map);
+map.fitBounds([[50.978,4.815],[50.998,4.852]]);
+const lyBase = L.layerGroup().addTo(map), lyVri = L.layerGroup().addTo(map), lyDos = L.layerGroup().addTo(map), lySel = L.layerGroup().addTo(map), lyDraw = L.layerGroup().addTo(map);
+const icon = (cls, txt, col) => L.divIcon({className:'', html:`<div class="mk ${cls}" style="${col?'background:var('+col+')':''}">${esc(txt)}</div>`, iconSize:[24,24], iconAnchor:[12,12]});
+
+function drawMap(){
+  lyVri.clearLayers(); lyDos.clearLayers(); lySel.clearLayers();
+  const sel = UI.sel && D(UI.sel);
+  const vriHit = new Set((sel?.maatregelen||[]).filter(m=>m.type==='vri').map(m=>m.vri));
+  A.vri.forEach(v => L.marker(v.ll, {icon:L.divIcon({className:'', html:`<div class="mk vri ${vriHit.has(v.id)?'hit':''}">${v.id.slice(1)}</div>`, iconSize:vriHit.has(v.id)?[24,24]:[18,18], iconAnchor:vriHit.has(v.id)?[12,12]:[9,9]})})
+     .bindTooltip(`<b>${v.id}</b> · ${esc(v.naam)}`).addTo(lyVri));
+
+  // ANYWAYS-verschil van het geselecteerde dossier, onder de inname
+  if (sel?.analyse?.verschuiving?.length){
+    const mx = Math.max(...sel.analyse.verschuiving.map(v=>Math.abs(v.delta)));
+    sel.analyse.verschuiving.forEach(v => { const c = CORR[v.straat]; if (!c) return;
+      L.polyline(c.lines, {color:css(v.delta>0?'--crit':'--info'), weight:4+10*Math.abs(v.delta)/mx, opacity:.38, lineCap:'round'})
+        .bindTooltip(`ANYWAYS · <b>${esc(v.straat)}</b>: ${v.delta>0?'+':''}${v.delta} pae/u in de spits`, {sticky:true}).addTo(lySel); });
+  }
+  S.dossiers.filter(actief).forEach(d => {
+    const isSel = d.id===UI.sel, st = effStatus(d,UI.peil), col = css(STATUS[st].c);
+    const ls = lijnen(d.inname);
+    if (ls.length){
+      L.polyline(ls, {color:'#fff', weight:isSel?11:8, opacity:.9, lineCap:'round', interactive:false}).addTo(lyDos);
+      L.polyline(ls, {color:col, weight:isSel?7:5, opacity:isSel?1:.85, lineCap:'round'})
+        .bindTooltip(`<b>${esc(d.titel)}</b><br>${STATUS[st].naam} · ${fdk(d.start)} – ${fdk(d.eind)}`, {sticky:true})
+        .on('click', () => select(d.id)).addTo(lyDos);
+      const mid = midden(d);
+      if (mid) L.marker(mid, {icon:icon('d', d.soort==='evenement'?'EV':'W', STATUS[st].c), zIndexOffset:isSel?500:0}).on('click',()=>select(d.id)).bindTooltip(esc(d.titel)).addTo(lyDos);
+    }
+    if (isSel) (d.maatregelen||[]).forEach(m => {
+      const t = MTYPE[m.type]; if (m.status==='verwijderd') return;
+      if (m.straten?.length || m.lijnen?.length) L.polyline(lijnen(m), {color:css(t.c), weight:5, dashArray:'8 6', opacity:.95})
+          .bindTooltip(`${t.naam}: <b>${esc(m.titel)}</b>`, {sticky:true}).addTo(lySel);
+      if (m.ll) L.marker(m.ll, {icon:icon('', t.ico, t.c)}).bindTooltip(`${t.naam}: <b>${esc(m.titel)}</b><br>${esc(m.status)}`).addTo(lySel);
+    });
+  });
+  drawDrawing();
+}
+
+/* ---------- tekenen ---------- */
+// UI.draw = {doel:'inname'|'maatregel', geo:'lijn'|'punt'|'straat', pts:[], straten:[], onDone}
+function startDraw(cfg){
+  UI.draw = Object.assign({pts:[], straten:[]}, cfg);
+  map.getContainer().classList.add('leaflet-crosshair');
+  renderDrawbar(); drawDrawing();
+}
+function stopDraw(){ UI.draw=null; map.getContainer().classList.remove('leaflet-crosshair'); $('#drawbar').hidden=true; lyDraw.clearLayers(); }
+function renderDrawbar(){
+  const d = UI.draw, b = $('#drawbar'); b.hidden=false;
+  const uitleg = d.geo==='punt' ? 'Klik op de kaart om de plaats te kiezen.' : d.geo==='straat' ? `Klik op straten om ze toe te voegen of weg te halen. <b>${d.straten.length}</b> gekozen${d.straten.length?': '+esc(d.straten.join(', ')):''}.` : `Klik punten langs de weg (snapt op de dichtste weg). <b>${d.pts.length}</b> punten.`;
+  b.innerHTML = `<span>${uitleg}</span>
+    ${d.geo==='lijn'?'<button class="btn sm" id="dwU">Ongedaan</button>':''}
+    <button class="btn sm pri" id="dwOk" ${(d.geo==='punt'&&!d.pts.length)||(d.geo==='lijn'&&d.pts.length<2)||(d.geo==='straat'&&!d.straten.length)?'disabled':''}>Klaar</button>
+    <button class="btn sm" id="dwX">Annuleer</button>`;
+  $('#dwX').onclick = stopDraw;
+  if ($('#dwU')) $('#dwU').onclick = () => { d.pts.pop(); renderDrawbar(); drawDrawing(); };
+  $('#dwOk').onclick = () => { const r = {pts:d.pts.slice(), straten:d.straten.slice()}; const cb=d.onDone; stopDraw(); cb(r); };
+}
+function snap(ll){
+  let best=null, bd=35;
+  A.corridors.forEach(c => c.lines.forEach(l => l.forEach(q => { const x=dist(ll,q); if(x<bd){bd=x;best=q;} })));
+  return best || ll;
+}
+function drawDrawing(){
+  lyDraw.clearLayers(); const d = UI.draw; if (!d) return;
+  const col = css('--accent');
+  if (d.geo==='lijn' && d.pts.length){ L.polyline(d.pts,{color:col,weight:6,dashArray:'2 8',lineCap:'round'}).addTo(lyDraw); d.pts.forEach(p=>L.circleMarker(p,{radius:4,color:col,fillOpacity:1}).addTo(lyDraw)); }
+  if (d.geo==='punt' && d.pts.length) L.circleMarker(d.pts[0],{radius:9,color:col,weight:3,fillOpacity:.3}).addTo(lyDraw);
+  if (d.geo==='straat') d.straten.forEach(n => L.polyline(CORR[n].lines,{color:col,weight:8,opacity:.7}).addTo(lyDraw));
+}
+map.on('click', e => {
+  const d = UI.draw; if (!d) return;
+  const ll = [+e.latlng.lat.toFixed(5), +e.latlng.lng.toFixed(5)];
+  if (d.geo==='punt') d.pts = [ll];
+  else if (d.geo==='lijn') d.pts.push(snap(ll));
+  else { const n = dichtsteStraat(ll); if (n){ const i=d.straten.indexOf(n); i<0?d.straten.push(n):d.straten.splice(i,1); } }
+  renderDrawbar(); drawDrawing();
+});
+
+/* ================= Paneel ================= */
+function select(id){ UI.sel=id; saveUI(); renderPane(); drawMap();
+  const d = id && D(id); if (d){ const p = punten(d); if (p.length) map.fitBounds(L.latLngBounds(p).pad(.6), {maxZoom:16.5}); } }
+const rc = () => css(ROLLEN[UI.rol].kleur);
+function pill(st){ return `<span class="pill" style="--sc:var(${STATUS[st].c})">${STATUS[st].naam}</span>`; }
+
+function renderTop(){
+  document.documentElement.style.setProperty('--rc', `var(${ROLLEN[UI.rol].kleur})`);
+  $('#roles').innerHTML = Object.entries(ROLLEN).map(([k,r])=>`<button data-rol="${k}" aria-pressed="${UI.rol===k}">${r.naam}</button>`).join('');
+  $('#roles').querySelectorAll('button').forEach(b => b.onclick = () => { UI.rol=b.dataset.rol; saveUI(); renderAll(); });
+  $('#tabs').querySelectorAll('button').forEach(b => { b.setAttribute('aria-pressed', UI.tab===b.dataset.tab); b.onclick = () => { UI.tab=b.dataset.tab; saveUI(); renderAll(); }; });
+  $('#vKaart').hidden = UI.tab!=='kaart'; $('#vOverleg').hidden = UI.tab!=='overleg';
+  $('#peil').value = UI.peil; $('#alleper').checked = UI.alle;
+}
+$('#peil').onchange = e => { UI.peil = e.target.value || VANDAAG; saveUI(); renderPane(); drawMap(); };
+$('#alleper').onchange = e => { UI.alle = e.target.checked; saveUI(); renderPane(); drawMap(); };
+$('#reset').onclick = () => confirmBox('Voorbeelddata herstellen?', 'Alle wijzigingen die je in deze browser maakte, gaan verloren.', 'Herstellen', () => { S = seed(); save(); UI.sel=null; renderAll(); });
+
+function werkvoorraad(){
+  const all = S.dossiers.filter(actief);
+  const r = UI.rol;
+  if (r==='werfleider') return [
+    ['Concept, nog in te dienen', all.filter(d=>d.status==='concept')],
+    ['Bij de stad', all.filter(d=>['aangevraagd','in_analyse','voorstel'].includes(d.status))],
+    ['Goedgekeurd en lopend', all.filter(d=>['goedgekeurd'].includes(d.status))]];
+  if (r==='verkeerskundige') return [
+    ['Te analyseren', all.filter(d=>['aangevraagd','in_analyse'].includes(d.status))],
+    ['Op de agenda van het overleg', all.filter(d=>d.status==='voorstel')],
+    ['Goedgekeurd', all.filter(d=>d.status==='goedgekeurd')],
+    ['Concept bij de werfleider', all.filter(d=>d.status==='concept')]];
+  const comm = d => { const plan = (d.communicatie||[]); return plan.length===0 || plan.some(c=>c.status!=='verstuurd'&&c.datum<=addDays(VANDAAG,7)); };
+  return [
+    ['Communicatie te doen', all.filter(d=>['voorstel','goedgekeurd'].includes(d.status) && comm(d))],
+    ['Lopend of gepland', all.filter(d=>['voorstel','goedgekeurd'].includes(d.status) && !comm(d))],
+    ['Nog in voorbereiding', all.filter(d=>['concept','aangevraagd','in_analyse'].includes(d.status))]];
+}
+
+function renderPane(){
+  const ph = $('#paneH'), p = $('#pane');
+  const d = UI.sel && D(UI.sel);
+  if (!d){
+    ph.innerHTML = `<h2>Dossiers</h2><span class="sp" style="flex:1"></span>${UI.rol==='werfleider'?'<button class="btn sm pri" id="newD">+ Nieuwe werf of evenement</button>':''}`;
+    if ($('#newD')) $('#newD').onclick = nieuwDossier;
+    const r = ROLLEN[UI.rol];
+    p.innerHTML = `<div class="rolhint"><b>${r.naam}</b>${r.uitleg}</div>` + werkvoorraad().map(([t,l]) =>
+      `<div class="qhead"><span>${t}</span><span>${l.length}</span></div>` + (l.length ? l.map(rowHtml).join('') : '<div class="empty">Niets.</div>')).join('')
+      + `<div class="qhead"><span>Overzicht</span></div><div class="log">${S.dossiers.length} dossiers in de regio, ${S.dossiers.filter(d=>conflicten(d).length).length} met een mogelijk conflict. Klik op de kaart of in de lijst om een dossier te openen.</div>`;
+    p.querySelectorAll('[data-open]').forEach(b => b.onclick = () => select(b.dataset.open));
+    return;
+  }
+  ph.innerHTML = `<button class="btn sm" id="back">← Alle dossiers</button><span style="flex:1"></span><span class="mono" style="font-size:12px;color:var(--muted)">${esc(d.id)}</span>`;
+  $('#back').onclick = () => { UI.sel=null; saveUI(); renderPane(); drawMap(); };
+  p.innerHTML = detailHtml(d);
+  bindDetail(d);
+}
+function rowHtml(d){
+  const st = effStatus(d,UI.peil), cf = conflicten(d);
+  return `<button class="drow" data-open="${d.id}" style="--sc:var(${STATUS[st].c})"><span class="bar"></span>
+    <span><b>${esc(d.titel)}</b><span class="m">${d.soort==='evenement'?'Evenement':'Werf'} · ${fdk(d.start)} – ${fdk(d.eind)} · ${esc(d.inname.type||'')}</span></span>
+    <span class="r">${pill(st)}${cf.length?`<span class="warnchip">${cf.length} conflict${cf.length>1?'en':''}</span>`:''}</span></button>`;
+}
+
+/* ---------- detail ---------- */
+const OWN = {werf:'werfleider', analyse:'verkeerskundige', maatregelen:'verkeerskundige', comm:'omgevingsmanager'};
+function sec(key, titel, body, knoppen=''){
+  const own = OWN[key], mine = own===UI.rol;
+  return `<section class="sec ${mine?'mine':''}"><header><h4>${titel}</h4>${own?`<span class="own" style="--oc:var(${ROLLEN[own].kleur})">${ROLLEN[own].naam}</span>`:''}${mine?knoppen:''}</header><div class="body">${body}</div></section>`;
+}
+function detailHtml(d){
+  const st = effStatus(d,UI.peil), stap = STATUS[st].stap, cf = conflicten(d);
+  const head = `<div class="dhead" style="--sc:var(${STATUS[st].c})">
+    <span class="id">${d.soort==='evenement'?'EVENEMENT':'WERF'} · ${esc(d.id)}</span>
+    <h3>${esc(d.titel)}</h3>
+    <div class="meta">${pill(st)}<span class="mono">${fd(d.start)} – ${fd(d.eind)}</span><span>· ${daysBetween(d.start,d.eind)+1} dagen</span></div>
+    <div class="flow">${FLOW.map((f,i)=>`<span class="${i<=stap?'on':''}"></span>`).join('')}</div>
+    <div class="flowl"><span>Aanvraag</span><span>Analyse</span><span>Overleg</span><span>Uitvoering</span></div>
+  </div>
+  ${cf.map(c=>`<div class="cflag"><b>Mogelijk conflict</b> · ${esc(c.txt)} <button class="btn sm" data-open="${c.o.id}">Open ${esc(c.o.id)}</button></div>`).join('')}
+  <div class="acts">${actieKnoppen(d)}</div>`;
+
+  const werf = `<dl class="kv">
+    <dt>Opdrachtgever</dt><dd>${esc(d.opdrachtgever)}</dd>
+    <dt>Uitvoerder</dt><dd>${esc(d.uitvoerder)}</dd>
+    <dt>Werfleider</dt><dd>${esc(d.werfleider)} · <span class="mono">${esc(d.tel)}</span></dd>
+    <dt>Werkuren</dt><dd>${esc(d.werkuren)}</dd>
+    <dt>Inname</dt><dd><b>${esc(d.inname.type)}</b> · ${esc((d.inname.straten||[]).join(', ')||'getekend op kaart')}${d.inname.lijnen?.length?` + ${d.inname.lijnen.length} getekend deel`:''}</dd>
+    <dt>Omschrijving</dt><dd>${esc(d.inname.omschrijving)}</dd>
+    <dt>Voetgangers</dt><dd>${esc(d.inname.voetpad)}</dd>
+    <dt>Fietsers</dt><dd>${esc(d.inname.fietspad)}</dd>
+    <dt>Parkeren</dt><dd>${esc(d.inname.parkeren)}</dd>
+    <dt>Hulpdiensten</dt><dd>${esc(d.inname.hulpdiensten)}</dd>
+    <dt>Openbaar vervoer</dt><dd>${esc(d.inname.bus)}</dd>
+  </dl>
+  ${d.fasen?.length?`<table class="t" style="margin-top:8px"><tr><th>Fase</th><th>Van</th><th>Tot</th></tr>${d.fasen.map(f=>`<tr><td>${esc(f.naam)}</td><td class="mono">${fdk(f.start)}</td><td class="mono">${fdk(f.eind)}</td></tr>`).join('')}</table>`:''}`;
+
+  const a = d.analyse;
+  const analyse = !a ? `<div class="empty">Nog geen ANYWAYS-analyse gekoppeld.</div>` : `<dl class="kv">
+    ${a.project?`<dt>ANYWAYS-project</dt><dd>${a.url?`<a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.project)}</a>`:esc(a.project)}</dd>`:''}
+    ${a.scenario?`<dt>Scenario's</dt><dd>${esc(a.basis)} → <b>${esc(a.scenario)}</b></dd>`:''}
+    <dt>Reistijd</dt><dd>${esc(a.reistijd)}</dd>
+    <dt>Wachtrij</dt><dd>${esc(a.wachtrij)}</dd>
+    <dt>Door</dt><dd>${esc(a.door)} · ${fd(a.datum)}</dd>
+  </dl>
+  ${a.verschuiving?.length?`<table class="t" style="margin-top:8px"><tr><th>Straat</th><th style="text-align:right">Δ pae/u spits</th><th></th></tr>${a.verschuiving.slice().sort((x,y)=>y.delta-x.delta).map(v=>{const mx=Math.max(...a.verschuiving.map(z=>Math.abs(z.delta)));return `<tr><td>${esc(v.straat)}</td><td class="n" style="color:var(${v.delta>0?'--crit':'--info'})">${v.delta>0?'+':''}${v.delta}</td><td style="width:40%"><div style="height:7px;border-radius:3px;background:var(${v.delta>0?'--crit':'--info'});opacity:.7;width:${Math.round(100*Math.abs(v.delta)/mx)}%"></div></td></tr>`}).join('')}</table>`:''}
+  <p style="margin:8px 0 0"><b>Conclusie.</b> ${esc(a.conclusie)}</p>`;
+
+  const ms = d.maatregelen||[];
+  const maatr = ms.length ? ms.map(m => { const t=MTYPE[m.type]; return `<div class="mrow"><span class="mico" style="--mc:var(${t.c})">${t.ico}</span>
+     <span><b>${esc(m.titel)}</b><div class="m">${t.naam}${m.vri?' · '+esc(m.vri)+' '+esc(VRI[m.vri]?.naam||''):''}${m.straten?.length?' · via '+esc(m.straten.join(', ')):''}</div><div class="m">${esc(m.detail||'')}</div></span>
+     <span style="display:flex;flex-direction:column;gap:4px;align-items:flex-end"><span class="mono" style="font-size:11px;color:var(--muted)">${esc(m.status)}</span>${UI.rol==='verkeerskundige'?`<button class="btn sm" data-medit="${m.id}">Wijzig</button>`:''}</span></div>`; }).join('')
+     : '<div class="empty">Nog geen maatregelen.</div>';
+
+  const ovl = overlegVoor(d);
+  const overleg = ovl.length ? ovl.map(({o,pt}) => `<div style="margin-bottom:8px"><b>${esc(o.titel)}</b> · <span class="mono">${fd(o.datum)}</span> <button class="btn sm" data-mtg="${o.id}">Open</button>
+     ${pt.verslag?`<div class="m" style="font-size:13px;margin-top:3px">${esc(pt.verslag)}</div>`:'<div class="empty">Nog geen verslag.</div>'}
+     ${pt.besluiten.map(b=>`<div style="font-size:13px;margin-top:3px">${b.klaar?'✓':'○'} ${esc(b.tekst)} <span class="m" style="color:var(--muted)">(${esc(b.wie)})</span></div>`).join('')}</div>`).join('')
+     : '<div class="empty">Nog niet geagendeerd.</div>';
+
+  const comm = commHtml(d);
+  const fiche = `<div class="fiche">${ficheHtml(d)}</div>`;
+  const log = `<div class="log">${d.log.slice().reverse().map(l=>`<div><span class="mono">${fdk(l.t)}</span> · ${esc(ROLLEN[l.wie]?.naam||'Overleg')}: ${esc(l.wat)}</div>`).join('')}</div>`;
+
+  const blokken = {
+    werf: sec('werf','Werf en inname', werf, `<button class="btn sm" id="eWerf">Wijzig</button><button class="btn sm" id="eGeo">Teken inname</button>`),
+    analyse: sec('analyse','ANYWAYS-analyse', analyse, `<button class="btn sm" id="eAn">${a?'Wijzig':'Koppel analyse'}</button>`),
+    maatr: sec('maatregelen',`Maatregelen (${ms.length})`, maatr, `<button class="btn sm" id="eM">+ Maatregel</button>`),
+    overleg: sec('','Overleg en besluiten', overleg),
+    fiche: sec('','Hinderfiche in klare taal', fiche),
+    comm: sec('comm','Communicatieplan', comm, `<button class="btn sm" id="eCp">${d.communicatie?.length?'+ Bericht':'Maak plan'}</button>`),
+    log: sec('','Historiek', log)
+  };
+  const volg = { werfleider:['werf','overleg','analyse','maatr','fiche','comm','log'],
+                 verkeerskundige:['analyse','maatr','werf','overleg','fiche','comm','log'],
+                 omgevingsmanager:['fiche','comm','maatr','werf','overleg','analyse','log'] }[UI.rol];
+  return head + volg.map(k=>blokken[k]).join('');
+}
+function actieKnoppen(d){
+  const r = UI.rol, s = d.status, b = [];
+  if (r==='werfleider' && s==='concept') b.push(`<button class="btn pri" data-st="aangevraagd">Dien in bij de stad</button>`);
+  if (r==='verkeerskundige' && s==='aangevraagd') b.push(`<button class="btn pri" data-st="in_analyse">Start analyse</button>`);
+  if (r==='verkeerskundige' && s==='in_analyse') b.push(`<button class="btn pri" data-st="voorstel" ${!d.analyse?'disabled title="Koppel eerst een analyse"':''}>Leg voor aan overleg</button>`);
+  if (r==='verkeerskundige' && s==='voorstel') b.push(`<button class="btn" data-st="in_analyse">Terug naar analyse</button>`);
+  if (['voorstel','in_analyse'].includes(s)) b.push(`<button class="btn" id="agendeer">Zet op agenda volgend overleg</button>`);
+  if (r==='omgevingsmanager') b.push(`<button class="btn pri" id="brief">Bewonersbrief opstellen</button>`);
+  return b.join('');
+}
+function overlegVoor(d){ const out=[]; S.overleggen.forEach(o=>o.punten.forEach(pt=>{ if(pt.dossier===d.id) out.push({o,pt}); })); return out.sort((a,b)=>a.o.datum.localeCompare(b.o.datum)); }
+
+/* ---------- hinderfiche (omgevingsmanager) ---------- */
+function ficheHtml(d){
+  const ms = (d.maatregelen||[]).filter(m=>m.status!=='verwijderd');
+  const oml = ms.filter(m=>m.type==='omleiding'), park = ms.filter(m=>m.type==='parking'), fiets = ms.filter(m=>m.type==='fiets');
+  const vri = ms.filter(m=>m.type==='vri'), bord = ms.filter(m=>['verbod','dms'].includes(m.type));
+  const str = geraakteStraten(d);
+  const wat = d.soort==='evenement' ? `${d.titel} vindt plaats` : `De werken "${d.titel}" lopen`;
+  return `<h5>Wat en wanneer</h5><p>${esc(wat)} van ${fdl(d.start)} tot ${fdl(d.eind)}. ${esc(d.werkuren?('Werkuren: '+d.werkuren+'.'):'')}</p>
+   ${d.fasen?.length?`<ul>${d.fasen.map(f=>`<li>${esc(f.naam)}: ${fdk(f.start)} – ${fdk(f.eind)}</li>`).join('')}</ul>`:''}
+   <h5>Waar</h5><p>${esc((d.inname.straten||[]).join(', ')||'zie kaart')}. ${esc(d.inname.omschrijving)}</p>
+   <h5>Bereikbaarheid</h5><ul>
+     <li><b>Auto:</b> ${esc(d.inname.type)}${oml.length?`. Volg de omleiding via ${esc(oml.flatMap(m=>m.straten||[]).join(' en '))}`:''}.</li>
+     <li><b>Fiets:</b> ${esc(d.inname.fietspad)}.${fiets.length?' Extra fietsenstalling: '+esc(fiets.map(m=>m.titel.replace(/^Tijdelijke? ?fietsenstalling ?/i,'')).join(', '))+'.':''}</li>
+     <li><b>Te voet:</b> ${esc(d.inname.voetpad)}.</li>
+     <li><b>Bus:</b> ${esc(d.inname.bus)}.</li>
+     <li><b>Parkeren:</b> ${esc(d.inname.parkeren)}.${park.length?' Je kan terecht in '+esc(park.map(m=>m.titel).join(', '))+'.':''}</li>
+     <li><b>Hulpdiensten:</b> ${esc(d.inname.hulpdiensten)}.</li></ul>
+   ${(vri.length||bord.length)?`<h5>Wat verandert er op de weg</h5><ul>${[...bord,...vri].map(m=>`<li>${esc(m.titel)}</li>`).join('')}</ul>`:''}
+   ${d.analyse?.reistijd && d.analyse.reistijd!=='geen meetbaar effect'?`<h5>Verwachte impact (ANYWAYS)</h5><p>${esc(d.analyse.reistijd)}. Drukker: ${esc((d.analyse.verschuiving||[]).filter(v=>v.delta>=80).map(v=>v.straat).join(', ')||'geen straten met een duidelijke toename')}.</p>`:''}
+   <h5>Getroffen straten (${str.length})</h5><p>${esc(str.join(', '))}</p>
+   <h5>Contact</h5><p>Werfleider ${esc(d.werfleider)}, <span class="mono">${esc(d.tel)}</span></p>`;
+}
+function briefTekst(d){
+  const ms=(d.maatregelen||[]).filter(m=>m.status!=='verwijderd');
+  const oml=ms.filter(m=>m.type==='omleiding').flatMap(m=>m.straten||[]);
+  const park=ms.filter(m=>m.type==='parking').map(m=>m.titel);
+  return `Beste bewoner, beste handelaar
+
+${d.soort==='evenement'
+  ? `Van ${fdl(d.start)} tot ${fdl(d.eind)} vindt de ${d.titel} plaats. Dat heeft gevolgen voor het verkeer in ${(d.inname.straten||[]).join(' en ')||'uw buurt'}.`
+  : `Van ${fdl(d.start)} tot ${fdl(d.eind)} werken we in ${(d.inname.straten||[]).join(' en ')||'uw buurt'}. Het gaat om: ${d.titel}.`}
+
+Wat betekent dit voor u?
+- ${d.inname.type}. ${d.inname.omschrijving}
+${oml.length?'- Het doorgaand verkeer volgt de omleiding via '+oml.join(' en ')+'.\n':''}- Te voet: ${d.inname.voetpad.toLowerCase()}.
+- Met de fiets: ${d.inname.fietspad.toLowerCase()}.
+- Parkeren: ${d.inname.parkeren.toLowerCase()}.${park.length?' U kan parkeren in '+park.join(' en ')+'.':''}
+- Hulpdiensten: ${d.inname.hulpdiensten.toLowerCase()}.
+${d.fasen?.length?'\nDe werken verlopen in fasen:\n'+d.fasen.map(f=>`- ${f.naam}: ${fdk(f.start)} tot ${fdk(f.eind)}`).join('\n')+'\n':''}
+Vragen tijdens de werken? Contacteer de werfleider, ${d.werfleider}, op ${d.tel}.
+
+Met vriendelijke groeten
+Stad Aarschot`;
+}
+
+/* ---------- communicatieplan ---------- */
+const CPLAN = [
+  [-21,'Bewoners en handelaars in de getroffen straten','Bewonersbrief'],
+  [-14,'Alle weggebruikers','Aankondigingsborden'],
+  [-14,'Inwoners Aarschot','Website en app'],
+  [-10,'Scholen, De Lijn en hulpdiensten','E-mail'],
+  [-3,'Inwoners Aarschot','Sociale media'],
+  [-1,'Bewoners getroffen straten','Pushbericht app']];
+function commHtml(d){
+  const c = (d.communicatie||[]).slice().sort((a,b)=>a.datum.localeCompare(b.datum));
+  if (!c.length) return `<div class="empty">Nog geen communicatieplan. Het standaardplan telt af vanaf de start: brief 21 dagen vooraf, borden en website 14 dagen, partners 10 dagen, sociale media 3 dagen, pushbericht de dag vooraf.</div>`;
+  return `<table class="t"><tr><th>Datum</th><th>Kanaal</th><th>Doelgroep</th><th>Status</th></tr>${c.map(x=>{
+    const laat = x.status!=='verstuurd' && x.datum<VANDAAG;
+    return `<tr><td class="mono" style="${laat?'color:var(--crit)':''}">${fdk(x.datum)}</td><td>${esc(x.kanaal)}</td><td>${esc(x.doelgroep)}</td><td>${UI.rol==='omgevingsmanager'?`<button class="btn sm" data-cst="${x.id}">${esc(x.status)}</button>`:esc(x.status)}${laat?' <span class="warnchip">te laat</span>':''}</td></tr>`}).join('')}</table>`;
+}
+
+/* ---------- acties ---------- */
+function bindDetail(d){
+  const p = $('#pane');
+  p.querySelectorAll('[data-open]').forEach(b => b.onclick = () => select(b.dataset.open));
+  p.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { d.status=b.dataset.st; logIt(d,'Status → '+STATUS[d.status].naam); save(); renderPane(); drawMap(); });
+  p.querySelectorAll('[data-mtg]').forEach(b => b.onclick = () => { UI.tab='overleg'; UI.mtg=b.dataset.mtg; saveUI(); renderAll(); });
+  p.querySelectorAll('[data-medit]').forEach(b => b.onclick = () => maatregelForm(d, d.maatregelen.find(m=>m.id===b.dataset.medit)));
+  p.querySelectorAll('[data-cst]').forEach(b => b.onclick = () => { const x=d.communicatie.find(c=>c.id===b.dataset.cst); x.status = x.status==='gepland'?'klaar om te versturen':x.status==='klaar om te versturen'?'verstuurd':'gepland'; if(x.status==='verstuurd') logIt(d,`${x.kanaal} verstuurd`); save(); renderPane(); });
+  const on = (id,fn) => { const e=$('#'+id); if(e) e.onclick=fn; };
+  on('eWerf', () => werfForm(d));
+  on('eGeo', () => tekenInname(d));
+  on('eAn', () => analyseForm(d));
+  on('eM', () => maatregelForm(d));
+  on('eCp', () => { if (!d.communicatie?.length){ d.communicatie = CPLAN.map(([n,dg,k])=>({id:uid('c'),datum:addDays(d.start,n),doelgroep:dg,kanaal:k,status:'gepland'})); logIt(d,'Communicatieplan opgemaakt'); save(); renderPane(); } else commForm(d); });
+  on('brief', () => briefBox(d));
+  on('agendeer', () => { const o = S.overleggen.filter(o=>o.datum>=VANDAAG).sort((a,b)=>a.datum.localeCompare(b.datum))[0];
+     if (!o) return toast('Er is geen gepland overleg. Maak er eerst een aan op het tabblad Overleg.');
+     if (!o.punten.some(p=>p.dossier===d.id)){ o.punten.push({dossier:d.id, verslag:'', besluiten:[]}); logIt(d,`Geagendeerd op overleg ${fd(o.datum)}`); save(); }
+     toast(`${d.id} staat op de agenda van ${fd(o.datum)}.`); renderPane(); });
+}
+
+/* ================= Formulieren ================= */
+function form(titel, velden, waarden, onSave, extraHint){
+  const f = velden.map(v => {
+    const val = waarden[v.k] ?? '';
+    const cls = v.full?'full':'';
+    if (v.t==='select') return `<label class="${cls}">${v.l}<select id="f_${v.k}">${v.o.map(o=>{const [ov,ol]=Array.isArray(o)?o:[o,o];return `<option value="${esc(ov)}" ${ov==val?'selected':''}>${esc(ol)}</option>`}).join('')}</select></label>`;
+    if (v.t==='area') return `<label class="${cls}">${v.l}<textarea id="f_${v.k}">${esc(val)}</textarea></label>`;
+    return `<label class="${cls}">${v.l}<input id="f_${v.k}" type="${v.t||'text'}" value="${esc(val)}"></label>`;
+  }).join('');
+  modal(`<header>${esc(titel)}</header><form class="fb" id="frm">${extraHint?`<div class="hint">${extraHint}</div>`:''}${f}</form>
+    <footer><button class="btn" id="mX">Annuleer</button><button class="btn pri" id="mOk">Bewaar</button></footer>`);
+  $('#mX').onclick = closeModal;
+  $('#mOk').onclick = () => { const out={}; velden.forEach(v=>out[v.k]=$('#f_'+v.k).value.trim()); closeModal(); onSave(out); };
+  $('#frm').onsubmit = e => { e.preventDefault(); $('#mOk').click(); };
+}
+const WERFV = [
+  {k:'titel',l:'Titel',full:true},{k:'soort',l:'Soort',t:'select',o:[['werf','Werf'],['evenement','Evenement']]},{k:'opdrachtgever',l:'Opdrachtgever'},
+  {k:'uitvoerder',l:'Uitvoerder'},{k:'werfleider',l:'Werfleider'},{k:'tel',l:'Telefoon werfleider'},{k:'werkuren',l:'Werkuren'},
+  {k:'start',l:'Start',t:'date'},{k:'eind',l:'Einde',t:'date'},
+  {k:'i_type',l:'Soort inname',t:'select',o:['Volledige afsluiting','Rijstrookversmalling','Gefaseerd, 1 rijstrook per richting','Voetpad en parkeerstrook','Alleen voetpad','Werfzone naast de rijbaan']},
+  {k:'i_straten',l:'Straten (kies op kaart via "Teken inname")',t:'text'},
+  {k:'i_omschrijving',l:'Omschrijving van de inname',t:'area',full:true},
+  {k:'i_voetpad',l:'Voetgangers'},{k:'i_fietspad',l:'Fietsers'},{k:'i_parkeren',l:'Parkeren'},{k:'i_hulpdiensten',l:'Hulpdiensten'},{k:'i_bus',l:'Openbaar vervoer',full:true},
+  {k:'fasen',l:'Fasen (één per regel: naam; start; einde)',t:'area',full:true}];
+function werfVals(d){ const v={...d}; Object.entries(d.inname).forEach(([k,x])=>v['i_'+k]=Array.isArray(x)?(k==='straten'?x.join(', '):''):x); v.fasen=(d.fasen||[]).map(f=>`${f.naam}; ${f.start}; ${f.eind}`).join('\n'); return v; }
+function werfApply(d,o){
+  ['titel','soort','opdrachtgever','uitvoerder','werfleider','tel','werkuren','start','eind'].forEach(k=>d[k]=o[k]);
+  ['type','omschrijving','voetpad','fietspad','parkeren','hulpdiensten','bus'].forEach(k=>d.inname[k]=o['i_'+k]);
+  d.inname.straten = o.i_straten.split(',').map(s=>s.trim()).filter(s=>CORR[s]);
+  d.fasen = o.fasen.split('\n').map(l=>l.split(';').map(s=>s.trim())).filter(x=>x[0]).map(([naam,start,eind])=>({naam,start:start||d.start,eind:eind||d.eind}));
+}
+function werfForm(d){ form('Werf en inname', WERFV, werfVals(d), o => { werfApply(d,o); logIt(d,'Werfgegevens aangepast'); save(); renderPane(); drawMap(); },
+  `Straatnamen die het prototype kent: ${esc(STRATEN.slice(0,12).join(', '))} … Makkelijker: bewaar en kies daarna <b>Teken inname</b>.`); }
+function nieuwDossier(){
+  const jaar = UI.peil.slice(0,4), n = S.dossiers.filter(d=>d.id.includes(jaar)).length+40;
+  const d = {id:`D-${jaar}-0${n}`, soort:'werf', titel:'', opdrachtgever:'', uitvoerder:'', werfleider:'', tel:'', start:addDays(VANDAAG,30), eind:addDays(VANDAAG,44), werkuren:'7.00–16.00, werkdagen', status:'concept',
+    inname:{straten:[], lijnen:[], type:'Rijstrookversmalling', omschrijving:'', voetpad:'Open', fietspad:'Open', parkeren:'n.v.t.', hulpdiensten:'Doorgang verzekerd', bus:'Geen hinder'},
+    fasen:[], analyse:null, maatregelen:[], communicatie:[], log:[]};
+  form('Nieuwe werf of evenement', WERFV, werfVals(d), o => {
+    werfApply(d,o); if (!d.titel) d.titel='Nieuw dossier'; if (o.soort==='evenement') d.id=d.id.replace(/^D/,'E');
+    logIt(d,'Dossier aangemaakt (concept)'); S.dossiers.push(d); save(); select(d.id);
+    toast('Teken nu de inname op de kaart.'); tekenInname(d);
+  });
+}
+function tekenInname(d){
+  modal(`<header>Inname tekenen</header><div class="fb"><div class="hint">Kies hoe je de inname aanduidt. Een hele straat is het snelst; een deel teken je met punten langs de weg.</div></div>
+   <footer><button class="btn" id="mX">Annuleer</button><button class="btn" id="tS">Kies straten</button><button class="btn pri" id="tL">Teken een deel van een straat</button></footer>`);
+  $('#mX').onclick = closeModal;
+  $('#tS').onclick = () => { closeModal(); startDraw({geo:'straat', straten:(d.inname.straten||[]).slice(), onDone:r=>{ d.inname.straten=r.straten; logIt(d,'Inname aangeduid: '+r.straten.join(', ')); save(); renderPane(); drawMap(); }}); };
+  $('#tL').onclick = () => { closeModal(); startDraw({geo:'lijn', onDone:r=>{ d.inname.lijnen=[...(d.inname.lijnen||[]), r.pts]; logIt(d,'Inname getekend ('+r.pts.length+' punten)'); save(); renderPane(); drawMap(); }}); };
+}
+function analyseForm(d){
+  const a = d.analyse || {url:'https://www.anyways.eu/app', project:'', basis:'', scenario:'', datum:VANDAAG, door:'', reistijd:'', wachtrij:'', verschuiving:[], conclusie:''};
+  const v = {...a, verschuiving:(a.verschuiving||[]).map(x=>`${x.straat}; ${x.delta}`).join('\n')};
+  form('ANYWAYS-analyse koppelen', [
+    {k:'url',l:'Link naar het ANYWAYS-project',full:true},{k:'project',l:'Projectnaam'},{k:'door',l:'Analist'},
+    {k:'basis',l:'Basisscenario'},{k:'scenario',l:'Werfscenario'},{k:'datum',l:'Datum',t:'date'},{k:'reistijd',l:'Effect op reistijd'},
+    {k:'wachtrij',l:'Langste wachtrij',full:true},
+    {k:'verschuiving',l:'Verschuiving per straat (één per regel: straat; Δ pae/u)',t:'area',full:true},
+    {k:'conclusie',l:'Conclusie',t:'area',full:true}], v, o => {
+      d.analyse = {...o, verschuiving:o.verschuiving.split('\n').map(l=>l.split(';').map(s=>s.trim())).filter(x=>x[0]&&!isNaN(+x[1])).map(([straat,dl])=>({straat,delta:+dl}))};
+      logIt(d,'ANYWAYS-analyse gekoppeld'); save(); renderPane(); drawMap(); },
+    'In de volgende versie haalt de tool deze cijfers rechtstreeks uit de scenariovergelijking in ANYWAYS. Nu vul je ze over uit de app.');
+}
+function maatregelForm(d, m){
+  const nieuw = !m; m = m || {id:uid('m'), type:'omleiding', titel:'', detail:'', status:'voorgesteld'};
+  form(nieuw?'Maatregel toevoegen':'Maatregel wijzigen', [
+    {k:'type',l:'Soort',t:'select',o:Object.entries(MTYPE).map(([k,t])=>[k,t.naam])},{k:'status',l:'Status',t:'select',o:MSTATUS},
+    {k:'titel',l:'Titel',full:true},
+    {k:'vri',l:'Kruispunt (enkel bij verkeerslichten)',t:'select',o:[['','–'],...A.vri.map(v=>[v.id,v.id+' · '+v.naam])],full:true},
+    {k:'detail',l:'Detail (bordcode, programma, tekst op het bord, capaciteit …)',t:'area',full:true}], m, o => {
+      Object.assign(m,o); if (nieuw) d.maatregelen.push(m);
+      const geo = MTYPE[m.type].geo;
+      const klaar = () => { logIt(d,(nieuw?'Maatregel toegevoegd: ':'Maatregel gewijzigd: ')+m.titel); save(); renderPane(); drawMap(); };
+      if (geo==='straten' && (nieuw || !m.straten?.length)) startDraw({geo:'straat', straten:m.straten||[], onDone:r=>{m.straten=r.straten; klaar();}});
+      else if (geo==='punt' && !m.ll) startDraw({geo:'punt', onDone:r=>{m.ll=r.pts[0]; klaar();}});
+      else { if (geo==='vri' && m.vri) m.ll=null; klaar(); }
+    }, nieuw?'Na het bewaren duid je de omleiding of de plaats aan op de kaart.':'');
+}
+function commForm(d){
+  form('Bericht toevoegen', [{k:'datum',l:'Datum',t:'date'},{k:'kanaal',l:'Kanaal',t:'select',o:['Bewonersbrief','Aankondigingsborden','Website en app','E-mail','Sociale media','Pushbericht app','Infomoment','Persbericht']},
+    {k:'doelgroep',l:'Doelgroep',full:true}], {datum:addDays(d.start,-7), doelgroep:'Bewoners getroffen straten'}, o => {
+      d.communicatie.push({id:uid('c'), ...o, status:'gepland'}); save(); renderPane(); });
+}
+function briefBox(d){
+  modal(`<header>Bewonersbrief · ${esc(d.id)}</header><div class="fb"><div class="hint">Opgesteld uit de gegevens van de werfleider en de maatregelen van de verkeerskundige. Pas aan en kopieer naar je eigen sjabloon.</div><textarea class="ta full" id="brTxt">${esc(briefTekst(d))}</textarea></div>
+    <footer><button class="btn" id="mX">Sluit</button><button class="btn pri" id="cp">Kopieer tekst</button></footer>`);
+  $('#mX').onclick = closeModal;
+  $('#cp').onclick = () => { const t=$('#brTxt'); navigator.clipboard?.writeText(t.value).then(()=>toast('Tekst gekopieerd.')).catch(()=>{t.select();toast('Selecteer en kopieer met Ctrl+C.');}); };
+}
+
+/* ---------- modaal en meldingen ---------- */
+function modal(html){ $('#modalRoot').innerHTML = `<div class="modal" id="mdl"><div class="dlg" role="dialog" aria-modal="true">${html}</div></div>`;
+  $('#mdl').onclick = e => { if (e.target.id==='mdl') closeModal(); }; const f=$('#mdl input,#mdl select,#mdl textarea,#mdl button'); f&&f.focus(); }
+function closeModal(){ $('#modalRoot').innerHTML=''; }
+function confirmBox(t,txt,ok,fn){ modal(`<header>${esc(t)}</header><div class="fb"><div class="full">${esc(txt)}</div></div><footer><button class="btn" id="mX">Annuleer</button><button class="btn pri" id="mOk">${esc(ok)}</button></footer>`);
+  $('#mX').onclick=closeModal; $('#mOk').onclick=()=>{closeModal();fn();}; }
+function toast(t){ const e=document.createElement('div'); e.textContent=t; e.style.cssText='position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:9px 14px;border-radius:8px;z-index:4000;font-weight:700;font-size:13px;max-width:90vw';
+  document.body.appendChild(e); setTimeout(()=>e.remove(),3200); }
+document.addEventListener('keydown', e => { if (e.key==='Escape'){ if ($('#mdl')) closeModal(); else if (UI.draw) stopDraw(); } });
+
+/* ================= Overleg ================= */
+function renderOverleg(){
+  const l = S.overleggen.slice().sort((a,b)=>b.datum.localeCompare(a.datum));
+  if (!S.overleggen.find(o=>o.id===UI.mtg)) UI.mtg = l[0]?.id;
+  $('#mtgList').innerHTML = l.map(o => { const open = o.punten.reduce((s,p)=>s+p.besluiten.filter(b=>!b.klaar).length,0);
+    return `<button class="mtg" data-m="${o.id}" aria-current="${o.id===UI.mtg}"><b>${esc(o.titel)}</b><span class="m">${fdl(o.datum)} · ${o.datum>=VANDAAG?'gepland':'gehouden'} · ${o.punten.length} punten${open?` · ${open} open acties`:''}</span></button>`; }).join('');
+  $('#mtgList').querySelectorAll('[data-m]').forEach(b => b.onclick = () => { UI.mtg=b.dataset.m; saveUI(); renderOverleg(); });
+  const o = S.overleggen.find(x=>x.id===UI.mtg), el = $('#mtgDetail');
+  if (!o){ el.innerHTML='<div class="empty">Nog geen overleg.</div>'; return; }
+  const vrij = S.dossiers.filter(d=>!o.punten.some(p=>p.dossier===d.id) && effStatus(d)!=='afgerond');
+  el.innerHTML = `<div class="dhead"><span class="id">OVERLEG · ${esc(o.id)}</span><h3>${esc(o.titel)}</h3>
+    <div class="meta"><span class="mono">${fdl(o.datum)}</span><span>· ${esc(o.plaats)}</span></div>
+    <div class="meta">Aanwezig: ${esc(o.deelnemers)}</div></div>
+    <div class="acts"><select id="addAg" class="btn sm" aria-label="Dossier agenderen"><option value="">+ Dossier agenderen …</option>${vrij.map(d=>`<option value="${d.id}">${esc(d.id)} · ${esc(d.titel)}</option>`).join('')}</select></div>
+    ${o.punten.map((pt,i) => { const d = D(pt.dossier); if (!d) return ''; const st = effStatus(d);
+      return `<div class="agp"><header><span class="mono" style="color:var(--muted)">${i+1}.</span><b>${esc(d.titel)}</b>${pill(st)}<button class="btn sm" data-go="${d.id}">Dossier</button></header>
+        <div class="body">
+          <label style="font:700 11px var(--f-mono);text-transform:uppercase;letter-spacing:.07em;color:var(--muted)" for="vs_${i}">Verslag</label>
+          <textarea class="ta" style="min-height:70px;margin:4px 0 6px" id="vs_${i}" data-vs="${i}" placeholder="Wat werd besproken?">${esc(pt.verslag)}</textarea>
+          ${pt.besluiten.map((b,j)=>`<div class="bes"><button class="chk ${b.klaar?'on':''}" data-chk="${i}.${j}" aria-label="Actie afgewerkt"></button>
+             <span>${esc(b.tekst)}<div class="m">${esc(b.wie)} · tegen ${fd(b.tegen)}${b.effect?` · zet dossier op <b>${STATUS[b.effect].naam}</b>`:''}</div></span>
+             <span class="mono" style="font-size:11px;color:${b.klaar?'var(--ok)':(b.tegen<VANDAAG?'var(--crit)':'var(--muted)')}">${b.klaar?'klaar':b.tegen<VANDAAG?'te laat':'open'}</span></div>`).join('')}
+          <div class="acts"><button class="btn sm" data-bes="${i}">+ Besluit of actie</button>
+            ${['voorstel','in_analyse'].includes(d.status)?`<button class="btn sm pri" data-ok="${i}">Besluit: goedkeuren</button><button class="btn sm" data-terug="${i}">Besluit: bijsturen</button>`:''}</div>
+        </div></div>`; }).join('') || '<div class="empty">Nog geen agendapunten.</div>'}`;
+  el.querySelectorAll('[data-vs]').forEach(t => t.onchange = () => { o.punten[+t.dataset.vs].verslag = t.value; save(); });
+  el.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { UI.tab='kaart'; saveUI(); renderAll(); select(b.dataset.go); });
+  el.querySelectorAll('[data-chk]').forEach(b => b.onclick = () => { const [i,j]=b.dataset.chk.split('.').map(Number); const x=o.punten[i].besluiten[j]; x.klaar=!x.klaar; save(); renderOverleg(); });
+  $('#addAg').onchange = e => { if (!e.target.value) return; o.punten.push({dossier:e.target.value, verslag:'', besluiten:[]}); save(); renderOverleg(); };
+  const besluit = (i, tekst, effect) => { const pt=o.punten[i], d=D(pt.dossier);
+    pt.besluiten.push({id:uid('b'), tekst, wie:'Overleg', tegen:o.datum, klaar:true, effect});
+    d.status = effect; d.log.push({t:o.datum, wie:'overleg', wat:`${effect==='goedgekeurd'?'Goedgekeurd':'Terug naar analyse'} op overleg ${fd(o.datum)}`}); save(); renderOverleg(); };
+  el.querySelectorAll('[data-ok]').forEach(b => b.onclick = () => besluit(+b.dataset.ok, 'Dossier goedgekeurd met de voorgestelde maatregelen.', 'goedgekeurd'));
+  el.querySelectorAll('[data-terug]').forEach(b => b.onclick = () => besluit(+b.dataset.terug, 'Bijsturen: verkeerskundige werkt de maatregelen verder uit.', 'in_analyse'));
+  el.querySelectorAll('[data-bes]').forEach(b => b.onclick = () => form('Besluit of actie', [{k:'tekst',l:'Besluit of actie',t:'area',full:true},{k:'wie',l:'Actiehouder'},{k:'tegen',l:'Tegen',t:'date'}],
+     {tegen:addDays(o.datum,7)}, x => { if(!x.tekst) return; o.punten[+b.dataset.bes].besluiten.push({id:uid('b'),...x,klaar:false}); save(); renderOverleg(); }));
+}
+$('#newMtg').onclick = () => form('Nieuw overleg', [{k:'titel',l:'Titel',full:true},{k:'datum',l:'Datum',t:'date'},{k:'plaats',l:'Plaats'},{k:'deelnemers',l:'Deelnemers',t:'area',full:true}],
+  {titel:'Coördinatieoverleg openbaar domein', datum:addDays(VANDAAG,14), plaats:'Stadhuis, zaal 2', deelnemers:'Verkeerskundige stad, politie, brandweer, De Lijn, omgevingsmanager'},
+  o => { const id='O-'+o.datum.slice(0,7)+'-'+uid(''); S.overleggen.push({id, ...o, punten:[]}); UI.mtg=id; save(); renderOverleg(); });
+
+/* ================= Start ================= */
+function renderAll(){ renderTop(); if (UI.tab==='kaart'){ renderPane(); drawMap(); setTimeout(()=>map.invalidateSize(),0); } else renderOverleg(); }
+renderAll();
+</script>
+
+</html>

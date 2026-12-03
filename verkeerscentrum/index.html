@@ -1,0 +1,1228 @@
+<!doctype html>
+<html lang="nl">
+<meta charset="utf-8">
+<style>/* basis die een artifact zelf toevoegt */:root{color-scheme:light}body{margin:0;font:14px/1.4 system-ui,-apple-system,'Segoe UI',sans-serif}img{max-width:100%}[hidden]{display:none!important}.leaflet-container img.leaflet-tile{max-width:none!important;max-height:none!important}</style>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Verkeerscentrum Aarschot</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700;800&family=Overpass+Mono:wght@400;600;700&display=swap">
+<style>
+/* Layout: regiekamer — scenario's links, kaart (GRB) met tijdlijn in het midden, live data en communicatie rechts */
+:root{
+  --bg:#e9edf1; --panel:#ffffff; --panel2:#f4f6f8; --line:#d3dae2; --fg:#15202b; --muted:#5a6775;
+  --accent:#1c4f9c; --accent-fg:#ffffff; --accent-soft:#dfe8f6;
+  --ok:#1e9a52; --mid:#b99a00; --warn:#df7a12; --crit:#cf3329; --closed:#7a1712; --info:#3a6fb8;
+  --vms-bg:#111111; --vms-fg:#ffb31f; --casing:#ffffff;
+  --map-filter:none; --shadow:0 1px 2px rgba(20,32,48,.07),0 6px 18px rgba(20,32,48,.06);
+  --f-ui:'Overpass',system-ui,'Segoe UI',sans-serif; --f-mono:'Overpass Mono',ui-monospace,Consolas,monospace;
+  --r:8px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0d1218; --panel:#151c24; --panel2:#1b232d; --line:#2a3543; --fg:#e3e8ee; --muted:#8c99a8;
+  --accent:#6b9be6; --accent-fg:#0a1220; --accent-soft:#1e2c43;
+  --ok:#3fc47d; --mid:#e0c442; --warn:#f3973c; --crit:#ff5c50; --closed:#ff8d80; --info:#77a6ec;
+  --vms-bg:#050505; --vms-fg:#ffb31f; --casing:#0d1218;
+  --map-filter:invert(1) hue-rotate(180deg) brightness(.8) contrast(.86) saturate(.5);
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 6px 18px rgba(0,0,0,.25); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0d1218; --panel:#151c24; --panel2:#1b232d; --line:#2a3543; --fg:#e3e8ee; --muted:#8c99a8;
+  --accent:#6b9be6; --accent-fg:#0a1220; --accent-soft:#1e2c43;
+  --ok:#3fc47d; --mid:#e0c442; --warn:#f3973c; --crit:#ff5c50; --closed:#ff8d80; --info:#77a6ec;
+  --vms-bg:#050505; --vms-fg:#ffb31f; --casing:#0d1218;
+  --map-filter:invert(1) hue-rotate(180deg) brightness(.8) contrast(.86) saturate(.5);
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 6px 18px rgba(0,0,0,.25); color-scheme:dark}
+html,body{height:100%}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--f-ui);font-size:14px;line-height:1.4}
+*{box-sizing:border-box}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)}
+.app{height:100%;display:grid;grid-template-rows:auto minmax(0,1fr);gap:10px;
+  padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+
+/* ---------- kopbalk ---------- */
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:8px 14px;box-shadow:var(--shadow)}
+.brand{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;min-width:0}
+.brand h1{font-size:17px;font-weight:800;margin:0;letter-spacing:.01em;white-space:nowrap}
+.brand .sub{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+.demo{font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;background:var(--accent-soft);color:var(--accent);padding:3px 7px;border-radius:4px;white-space:nowrap}
+.clock{display:flex;align-items:baseline;gap:10px}
+.clock .t{font-family:var(--f-mono);font-size:26px;font-weight:700;letter-spacing:.02em;line-height:1}
+.clock .d{font-size:12.5px;color:var(--muted)}
+.chip{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;padding:3px 8px;border-radius:99px;border:1px solid var(--line);background:var(--panel2);white-space:nowrap}
+.chip .dot{width:7px;height:7px;border-radius:50%;background:currentColor}
+.ctrls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-left:auto}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{border:0;background:var(--panel);padding:5px 9px;font-size:12px;font-weight:700;font-family:var(--f-mono)}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg)}
+select.sel{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:5px 8px;font-size:12.5px;max-width:260px}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:6px 10px;font-size:12.5px;font-weight:700;display:inline-flex;align-items:center;gap:6px}
+.btn:hover{border-color:var(--accent)}
+.btn.pri{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.btn.danger{background:var(--crit);color:#fff;border-color:var(--crit)}
+.btn.sm{padding:3px 8px;font-size:11.5px}
+.btn:disabled{opacity:.45;cursor:default}
+
+/* ---------- hoofdraster ---------- */
+.main{display:grid;grid-template-columns:310px minmax(0,1fr) 370px;gap:10px;min-height:0}
+.pane{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);display:flex;flex-direction:column;min-height:0;min-width:0}
+.pane-h{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px 8px;border-bottom:1px solid var(--line)}
+.pane-h h2{margin:0;font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.09em}
+.scroll{overflow:auto;min-height:0;flex:1}
+.mapcol{display:grid;grid-template-rows:minmax(0,1fr) auto;gap:10px;min-height:0;min-width:0}
+.mapbox{position:relative;border-radius:var(--r);overflow:hidden;border:1px solid var(--line);box-shadow:var(--shadow);min-height:300px;background:var(--panel2)}
+#map{position:absolute;inset:0;background:var(--panel2)}
+
+/* ---------- scenario's ---------- */
+.switch{display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer;user-select:none}
+.switch input{appearance:none;width:32px;height:18px;border-radius:99px;background:var(--line);position:relative;cursor:pointer;margin:0;flex:none;transition:background .15s}
+.switch input::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--panel);transition:left .15s}
+.switch input:checked{background:var(--accent)}
+.switch input:checked::after{left:16px}
+.modebox{padding:10px 12px;border-bottom:1px solid var(--line);display:grid;gap:6px;background:var(--panel2)}
+.modebox p{margin:0;font-size:11.5px;color:var(--muted)}
+.sclist{display:grid;gap:8px;padding:10px}
+.sc{border:1px solid var(--line);border-radius:7px;padding:9px 10px 9px 13px;position:relative;background:var(--panel);display:grid;gap:5px}
+.sc::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;border-radius:7px 0 0 7px;background:var(--sc,var(--line))}
+.sc.on{border-color:var(--sc);background:color-mix(in srgb,var(--sc) 7%,var(--panel))}
+.sc-h{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.sc-h b{font-size:13.5px;line-height:1.25}
+.pill{flex:none;font-size:10.5px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;padding:2px 6px;border-radius:4px;white-space:nowrap;background:var(--panel2);color:var(--muted);border:1px solid var(--line)}
+.pill.on{background:var(--sc);color:#fff;border-color:var(--sc)}
+.pill.prop{background:var(--warn);color:#fff;border-color:var(--warn)}
+.sc .trig{font-size:11.5px;color:var(--muted)}
+.sc .acts{display:flex;flex-wrap:wrap;gap:4px}
+.tag{font-size:10.5px;padding:1px 6px;border-radius:3px;background:var(--panel2);border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.sc .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.prog{height:4px;border-radius:2px;background:var(--line);overflow:hidden}
+.prog i{display:block;height:100%;background:var(--warn)}
+.sc details{font-size:12px}
+.sc details summary{cursor:pointer;color:var(--accent);font-weight:700;font-size:11.5px}
+.sc details ul{margin:5px 0 0;padding-left:16px;color:var(--muted)}
+.base{margin:10px 10px 0;padding:9px 11px;border-radius:7px;border:1px dashed var(--line);font-size:12px;color:var(--muted)}
+.base b{color:var(--fg)}
+
+/* ---------- rechterpaneel ---------- */
+.tabs{display:flex;border-bottom:1px solid var(--line);padding:0 6px;gap:2px;overflow-x:auto}
+.tabs button{border:0;background:none;padding:10px 9px 8px;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);border-bottom:2px solid transparent;white-space:nowrap}
+.tabs button[aria-selected="true"]{color:var(--fg);border-bottom-color:var(--accent)}
+.tabs .n{font-family:var(--f-mono);font-size:10.5px;background:var(--crit);color:#fff;border-radius:99px;padding:0 5px;margin-left:3px}
+.sec{padding:12px;border-bottom:1px solid var(--line);display:grid;gap:8px}
+.sec h3{margin:0;font-size:11px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.kpi{border:1px solid var(--line);border-radius:7px;padding:8px 9px;display:grid;gap:2px;background:var(--panel2);min-width:0}
+.kpi .l{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpi .v{font-family:var(--f-mono);font-size:20px;font-weight:700;line-height:1.1}
+.kpi .v small{font-size:11px;font-weight:600;color:var(--muted)}
+.kpi .s{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpi svg{width:100%;height:26px;display:block}
+.alarm{display:grid;grid-template-columns:4px 1fr auto;gap:8px;align-items:start;font-size:12.5px;padding:6px 0}
+.alarm+.alarm{border-top:1px solid var(--line)}
+.alarm i{align-self:stretch;border-radius:2px;background:var(--sev)}
+.alarm .m{color:var(--muted);font-size:11.5px}
+.log{display:grid;gap:0;font-size:12px}
+.log div{display:grid;grid-template-columns:44px 1fr;gap:8px;padding:5px 0;border-top:1px solid var(--line)}
+.log div:first-child{border-top:0}
+.log .tm{font-family:var(--f-mono);color:var(--muted);font-size:11.5px}
+.log .c{font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--lc,var(--muted));margin-right:5px}
+.empty{color:var(--muted);font-size:12.5px;padding:4px 0}
+table.dt{width:100%;border-collapse:collapse;font-size:12px}
+table.dt th{font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);text-align:left;font-weight:700;padding:4px 4px;border-bottom:1px solid var(--line)}
+table.dt td{padding:5px 4px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+table.dt td.r,table.dt th.r{text-align:right}
+.bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;min-width:40px}
+.bar i{display:block;height:100%}
+.split{display:grid;gap:3px}
+.split .ln{display:grid;grid-template-columns:118px 1fr;gap:6px;align-items:center;font-size:11px}
+.split .ln span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.split .tr{height:10px;background:color-mix(in srgb,var(--crit) 55%,var(--panel2));border-radius:2px;position:relative;overflow:hidden}
+.split .tr i{position:absolute;top:0;bottom:0;background:var(--ok)}
+.split .tr b{position:absolute;top:0;bottom:0;background:var(--mid)}
+.field{display:grid;gap:4px;font-size:12px}
+.field label,.lbl{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.field input,.field select,.field textarea{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:13px;width:100%;min-width:0}
+.field textarea{resize:vertical;min-height:64px}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chips label{white-space:nowrap;display:inline-flex;align-items:center;gap:5px;font-size:12px;border:1px solid var(--line);border-radius:99px;padding:3px 9px;cursor:pointer;background:var(--panel);text-transform:none;letter-spacing:0;font-weight:600;color:var(--fg)}
+.chips input{margin:0;accent-color:var(--accent)}
+.chips label:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
+.hint{font-size:12px;color:var(--muted);line-height:1.5}
+.dhead{display:flex;gap:10px;align-items:flex-start}
+.dhead .ic{width:34px;height:34px;flex:none;border-radius:7px;display:grid;place-items:center;background:var(--panel2);border:1px solid var(--line)}
+.dhead h4{margin:0;font-size:15px;line-height:1.25}
+.dhead .m{font-size:11.5px;color:var(--muted)}
+.big{font-family:var(--f-mono);font-size:22px;font-weight:700}
+
+/* VMS (LED-bord) */
+.vms{background:var(--vms-bg);border-radius:5px;padding:8px 10px;border:3px solid #2c2c2c;display:grid;gap:2px;font-family:var(--f-mono);color:var(--vms-fg);font-weight:700;font-size:15px;letter-spacing:.12em;text-shadow:0 0 6px rgba(255,170,20,.55);min-height:84px;align-content:center;text-align:center;white-space:pre}
+.vms span{min-height:1.25em;overflow:hidden}
+.vmsrow{display:grid;gap:6px;padding:10px 0;border-top:1px solid var(--line)}
+.vmsrow:first-child{border-top:0;padding-top:0}
+.vmsrow .h{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12.5px}
+.src{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+
+/* telefoonvoorbeeld */
+.phone{border:1px solid var(--line);border-radius:16px;padding:10px;background:var(--panel2)}
+.notif{background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:9px 11px;display:grid;gap:2px;box-shadow:var(--shadow)}
+.notif .a{display:flex;justify-content:space-between;font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-weight:700}
+.notif b{font-size:13px}
+.notif p{margin:0;font-size:12.5px;line-height:1.4}
+.sent{font-size:12px;padding:7px 0;border-top:1px solid var(--line);display:grid;gap:2px}
+
+/* tijdlijn */
+.tl{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:8px 12px 6px;box-shadow:var(--shadow);display:grid;gap:4px}
+.tl-h{display:flex;justify-content:space-between;gap:10px;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.tl svg{width:100%;height:64px;display:block}
+
+/* kaartlegenda en voorstellen */
+.legend{position:absolute;left:10px;bottom:10px;z-index:900;background:color-mix(in srgb,var(--panel) 92%,transparent);border:1px solid var(--line);border-radius:7px;padding:7px 9px;font-size:11px;display:grid;gap:3px;box-shadow:var(--shadow)}
+.legend .lr{display:flex;align-items:center;gap:6px}
+.legend .sw{width:20px;height:4px;border-radius:2px}
+.props{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:950;display:grid;gap:8px;width:min(440px,calc(100% - 90px))}
+.prop{background:var(--panel);border:1px solid var(--warn);border-left:5px solid var(--warn);border-radius:8px;padding:10px 12px;box-shadow:0 8px 28px rgba(0,0,0,.18);display:grid;gap:6px;font-size:12.5px}
+.prop b{font-size:13.5px}
+.prop .row{display:flex;gap:6px;flex-wrap:wrap}
+.toast{position:absolute;right:10px;bottom:10px;z-index:950;display:grid;gap:6px;max-width:300px}
+.toast div{background:var(--fg);color:var(--bg);border-radius:6px;padding:7px 10px;font-size:12px;box-shadow:var(--shadow);animation:tin .2s ease-out}
+@keyframes tin{from{transform:translateY(6px);opacity:.3}}
+
+/* kaartmarkers */
+.mk{background:none;border:0}
+.vri{display:flex;align-items:center;gap:3px;background:#1b222b;border-radius:5px;padding:2px 5px 2px 3px;box-shadow:0 1px 4px rgba(0,0,0,.45);border:1.5px solid #fff;color:#fff;font:700 10px/1 var(--f-mono);white-space:nowrap}
+.vri .h{display:grid;gap:1.5px;background:#000;padding:2px;border-radius:3px}
+.vri .h i{width:5px;height:5px;border-radius:50%;background:#333}
+.vri[data-s="0"] .h i:nth-child(3){background:#3fd47f;box-shadow:0 0 4px #3fd47f}
+.vri[data-s="1"] .h i:nth-child(2){background:#ffbf2b;box-shadow:0 0 4px #ffbf2b}
+.vri[data-s="2"] .h i:nth-child(1){background:#ff4b3e;box-shadow:0 0 4px #ff4b3e}
+.vri[data-o="1"]{border-color:#ffbf2b}
+.tlr{background:#fff;border:2px solid #1c4f9c;color:#1c4f9c;border-radius:4px;font:700 10px/1 var(--f-mono);padding:2px 4px;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.35)}
+.tlr[data-off="1"]{border-color:#888;color:#888;background:#eee}
+.vmk{position:absolute;left:0;top:0;transform:translate(var(--tx),var(--ty));background:#111;border:1.5px solid #555;border-radius:3px;color:#ffb31f;font:700 8.5px/1.15 var(--f-mono);padding:2px 4px;white-space:pre;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.5);letter-spacing:.06em}
+.vmpt{position:absolute;left:-4px;top:-4px;width:8px;height:8px;border-radius:50%;background:#ffb31f;border:1.5px solid #111}
+.pk{background:#1c4f9c;color:#fff;border-radius:4px;font:700 10px/1 var(--f-mono);padding:3px 5px;white-space:nowrap;border:1.5px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.35)}
+.sel-ring{outline:3px solid var(--accent);outline-offset:2px}
+
+/* modaal venster (scenario-editor) */
+.modal{position:fixed;inset:0;z-index:2000;background:rgba(8,12,18,.55);display:grid;place-items:center;padding:20px max(16px,env(safe-area-inset-right,0px)) 20px max(16px,env(safe-area-inset-left,0px))}
+.modal .box{background:var(--panel);border:1px solid var(--line);border-radius:10px;width:min(760px,100%);max-height:100%;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.modal .body{overflow:auto;padding:14px 16px;display:grid;gap:14px}
+.modal .foot{display:flex;justify-content:flex-end;gap:8px;padding:10px 16px;border-top:1px solid var(--line)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.fs{border:1px solid var(--line);border-radius:8px;padding:10px 12px;display:grid;gap:10px;margin:0}
+.fs legend{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;padding:0 4px}
+.cklist{max-height:130px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:6px}
+.vrigrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px}
+.vrigrid label{display:grid;grid-template-columns:38px 1fr;align-items:center;gap:6px;font-size:12px}
+.vrigrid select{background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:3px 5px;font-size:12px;min-width:0}
+
+/* Leaflet-basis (stylesheet inline: externe CSS laadt niet in een artifact) */
+.leaflet-pane,.leaflet-tile,.leaflet-marker-icon,.leaflet-marker-shadow,.leaflet-tile-container,.leaflet-pane>svg,.leaflet-pane>canvas,.leaflet-zoom-box,.leaflet-image-layer,.leaflet-layer{position:absolute;left:0;top:0}
+.leaflet-container{overflow:hidden;-webkit-tap-highlight-color:transparent;font-family:var(--f-ui);outline-offset:1px}
+.leaflet-container img.leaflet-image-layer,.leaflet-container .leaflet-marker-pane img{max-width:none!important;max-height:none!important}
+.leaflet-marker-icon,.leaflet-image-layer,.leaflet-pane>svg path{-webkit-user-select:none;user-select:none}
+.leaflet-pane{z-index:400}.leaflet-tile-pane{z-index:200}.leaflet-overlay-pane{z-index:400}.leaflet-shadow-pane{z-index:500}.leaflet-marker-pane{z-index:600}.leaflet-tooltip-pane{z-index:650}.leaflet-popup-pane{z-index:700}
+.leaflet-map-pane canvas{z-index:100}.leaflet-map-pane svg{z-index:200}
+.leaflet-zoom-animated{transform-origin:0 0}
+.leaflet-zoom-anim .leaflet-zoom-animated{transition:transform .25s cubic-bezier(0,0,.25,1)}
+.leaflet-zoom-anim .leaflet-zoom-hide{visibility:hidden}
+.leaflet-pan-anim .leaflet-tile,.leaflet-zoom-anim .leaflet-tile{transition:none}
+.leaflet-interactive{cursor:pointer}
+.leaflet-grab{cursor:grab}.leaflet-dragging .leaflet-grab{cursor:grabbing}
+.leaflet-pane>svg path{pointer-events:none}.leaflet-pane>svg path.leaflet-interactive,.leaflet-marker-icon.leaflet-interactive{pointer-events:visiblePainted;pointer-events:auto}
+.leaflet-control{position:relative;z-index:800;pointer-events:auto;float:left;clear:both}
+.leaflet-top,.leaflet-bottom{position:absolute;z-index:1000;pointer-events:none}
+.leaflet-top{top:0}.leaflet-right{right:0}.leaflet-bottom{bottom:0}.leaflet-left{left:0}
+.leaflet-right .leaflet-control{float:right;margin-right:10px}.leaflet-top .leaflet-control{margin-top:10px}.leaflet-bottom .leaflet-control{margin-bottom:0}
+.leaflet-bar{border-radius:6px;border:1px solid var(--line);overflow:hidden;box-shadow:var(--shadow)}
+.leaflet-bar a{display:block;width:30px;height:30px;line-height:30px;text-align:center;text-decoration:none;color:var(--fg);background:var(--panel);font:700 17px/30px var(--f-ui)}
+.leaflet-bar a+a{border-top:1px solid var(--line)}
+.leaflet-control-attribution{background:color-mix(in srgb,var(--panel) 82%,transparent);color:var(--muted);font-size:10px;padding:1px 6px;margin:0!important}
+.leaflet-control-attribution a{color:var(--muted)}
+.leaflet-tooltip{position:absolute;padding:4px 7px;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:5px;white-space:nowrap;pointer-events:none;box-shadow:var(--shadow);font-size:12px}
+.leaflet-tooltip-top:before,.leaflet-tooltip-bottom:before,.leaflet-tooltip-left:before,.leaflet-tooltip-right:before{display:none}
+.map-bg{filter:var(--map-filter)}
+
+/* smal scherm */
+@media (max-width:1180px){
+  .main{grid-template-columns:280px minmax(0,1fr)}
+  .right{grid-column:1 / -1;max-height:none}
+}
+@media (max-width:760px){
+  .app{height:auto}
+  .main{grid-template-columns:minmax(0,1fr)}
+  .mapcol{order:-1}
+  .mapbox{height:62vh}
+  .pane{max-height:none}
+  .left .scroll,.right .scroll{overflow:visible}
+  .clock .t{font-size:22px}
+  .ctrls{margin-left:0}
+  .grid2,.grid3{grid-template-columns:1fr}
+  .brand h1{white-space:normal}
+  .legend{font-size:10px;padding:5px 7px}
+  select.sel{max-width:100%}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+
+<div class="app">
+  <header class="top">
+    <div class="brand">
+      <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect x="8" y="1.5" width="14" height="27" rx="4" fill="#1b222b"/><circle cx="15" cy="8" r="3.3" fill="#ff4b3e"/><circle cx="15" cy="15" r="3.3" fill="#ffbf2b"/><circle cx="15" cy="22" r="3.3" fill="#3fd47f"/></svg>
+      <div><h1>Verkeerscentrum Aarschot</h1><div class="sub">Regie verkeerslichten · afsluitingen · borden · app</div></div>
+      <span class="demo" title="Alle meetwaarden, aantallen en gebruikers zijn gesimuleerd">Demo · gesimuleerde data</span>
+    </div>
+    <div class="clock"><span class="t" id="clk">07:15</span><span class="d"><span id="dte"></span><br><span id="dtype" class="chip"></span></span></div>
+    <div class="ctrls">
+      <div class="seg" role="group" aria-label="Simulatiesnelheid" id="speed">
+        <button data-s="0" aria-pressed="false" title="Pauze">II</button>
+        <button data-s="1" aria-pressed="false" title="Echte tijd">1×</button>
+        <button data-s="10" aria-pressed="false">10×</button>
+        <button data-s="60" aria-pressed="true">60×</button>
+        <button data-s="300" aria-pressed="false">300×</button>
+      </div>
+      <select class="sel" id="dag" aria-label="Demo-dag">
+        <option value="2026-12-01|07:10">Di 1 dec · gewone werkdag</option>
+        <option value="2026-12-09|07:10">Wo 9 dec · werken Pastoor Dergentlaan</option>
+        <option value="2026-12-19|15:30">Za 19 dec · Kerstmarkt</option>
+        <option value="2026-12-25|09:30">Vr 25 dec · Kerstmis (feestdag)</option>
+      </select>
+      <select class="sel" id="inc" aria-label="Incident simuleren">
+        <option value="">Incident simuleren…</option>
+        <option value="oost">Ongeval R25 Oostelijke Ring</option>
+        <option value="n10">Pechverhelping N10 Liersesteenweg</option>
+        <option value="stop">Alle incidenten opheffen</option>
+      </select>
+    </div>
+  </header>
+
+  <div class="main">
+    <aside class="pane left" aria-label="Scenario's">
+      <div class="pane-h"><h2>Scenario's</h2><button class="btn sm pri" id="newsc">+ Nieuw scenario</button></div>
+      <div class="modebox">
+        <label class="switch"><input type="checkbox" id="automode"><span><b>Automatisch schakelen</b></span></label>
+        <p id="modetxt">Uit: bij een drempel krijgt de operator een voorstel en beslist zelf.</p>
+      </div>
+      <div class="scroll">
+        <div class="base"><b>Basisregime</b> · tijdsplannen per kruispunt (nacht, ochtendspits, dal, avondspits). Borden tonen parkeerverwijzing. Elk scenario legt zich hierover.</div>
+        <div class="sclist" id="sclist"></div>
+      </div>
+    </aside>
+
+    <section class="mapcol">
+      <div class="mapbox">
+        <div id="map" aria-label="Kaart van Aarschot met live verkeerstoestand"></div>
+        <div class="props" id="props"></div>
+        <div class="legend" aria-hidden="true">
+          <div class="lr"><span class="sw" style="background:var(--ok)"></span>vlot</div>
+          <div class="lr"><span class="sw" style="background:var(--mid)"></span>druk</div>
+          <div class="lr"><span class="sw" style="background:var(--warn)"></span>zeer druk</div>
+          <div class="lr"><span class="sw" style="background:var(--crit)"></span>verzadigd / wachtrij</div>
+          <div class="lr"><span class="sw" style="background:repeating-linear-gradient(90deg,var(--closed) 0 5px,transparent 5px 8px)"></span>afgesloten</div>
+        </div>
+        <div class="toast" id="toast" aria-live="polite"></div>
+      </div>
+      <div class="tl">
+        <div class="tl-h"><span>Tijdlijn vandaag · gepland en geschakeld</span><span id="tlnow" class="mono"></span></div>
+        <svg id="tl" viewBox="0 0 1000 64" preserveAspectRatio="none" role="img" aria-label="Tijdlijn van scenario's vandaag"></svg>
+      </div>
+    </section>
+
+    <aside class="pane right" aria-label="Live data en communicatie">
+      <div class="tabs" role="tablist" id="tabs">
+        <button role="tab" data-t="ov" aria-selected="true">Overzicht<span class="n" id="nal" hidden>0</span></button>
+        <button role="tab" data-t="de" aria-selected="false">Detail</button>
+        <button role="tab" data-t="bo" aria-selected="false">Borden</button>
+        <button role="tab" data-t="ap" aria-selected="false">App</button>
+      </div>
+      <div class="scroll" id="tabbody"></div>
+    </aside>
+  </div>
+</div>
+<div id="modal"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script src="data.js"></script>
+<script>
+(()=>{
+'use strict';
+const D = window.AARSCHOT;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nf = (v, d=0) => Number(v).toLocaleString('nl-BE', {minimumFractionDigits:d, maximumFractionDigits:d});
+const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+const hhmm = m => { m = ((Math.round(m) % 1440) + 1440) % 1440; return String(Math.floor(m/60)).padStart(2,'0') + ':' + String(m%60).padStart(2,'0'); };
+const toMin = s => { const [h,m] = s.split(':').map(Number); return h*60 + m; };
+const dist = (a,b) => Math.hypot((a[0]-b[0])*111200, (a[1]-b[1])*70000);
+const store = { get(k,d){ try{ const v = localStorage.getItem('vc-aarschot-'+k); return v ? JSON.parse(v) : d; }catch(e){ return d; } },
+                set(k,v){ try{ localStorage.setItem('vc-aarschot-'+k, JSON.stringify(v)); }catch(e){} } };
+
+/* ================= Netwerk ================= */
+const AADT = { 'Westelijke Ring':16500, 'Ter Heidelaan':18000, 'Witte Molenlaan':14500, 'Gijmelsesteenweg':12000,
+  'Oostelijke Ring':15000, 'Liersesteenweg':14000, 'Diestsesteenweg':12500, 'Leuvensesteenweg':12500, 'Herseltsesteenweg':11000,
+  'Steenweg op Sint-Joris-Winge':9500, 'Nieuwrodese steenweg':8000, 'Aarschotsesteenweg':7000, 'R25':9000,
+  'Elisabethlaan':6200, 'Pastoor Dergentlaan':5200, 'Albertlaan':4200, 'Langdorpsesteenweg':6500, 'Betekomsesteenweg':5200,
+  'Gaston Geenslaan':4800, 'Nieuwlandlaan':4400, 'Amerstraat':3800, 'Statiestraat':3200, 'Diestsestraat':3600, 'Nijverheidslaan':3000,
+  'Bekaflaan':3800, 'Boudewijnlaan':2600, 'Gelrodeweg':3000, 'Leuvensestraat':2600, 'Martelarenstraat':2200, 'Grote Markt':1600 };
+const CAP = {0:3600,1:2000,2:1600,3:900,4:600,5:300};
+const CENTRUM = new Set(['Grote Markt','Statiestraat','Statieplein','Pastoor Dergentlaan','Elisabethlaan','Albertlaan','Leuvensestraat','Martelarenstraat',
+  'Bogaardenstraat','Schoolstraat','Begijnhof','Amerstraat','Diestsestraat','Kardinaal Mercierstraat','Sasstraat','Gasthuisstraat','Leopoldlaan',
+  'Demervallei','Roland Renskade','Pater Raskinkade','Orleansplein','Jan Van Ophemstraat']);
+const corr = {};
+D.corridors.forEach(c => {
+  const len = c.lines.reduce((s,l) => s + l.slice(1).reduce((t,p,i) => t + dist(l[i],p), 0), 0);
+  corr[c.naam] = { ...c, len, aadt: AADT[c.naam] ?? ({1:9000,2:7000,3:3500,4:1400}[c.c] || 1000), cap: CAP[c.c] || 600,
+    flow:0, ratio:0, closed:false, capF:1, nz:1 };
+});
+const CNAMES = Object.keys(corr).sort((a,b) => corr[a].c - corr[b].c || a.localeCompare(b,'nl'));
+function pointOn(lines, frac){ // punt op de langste lijn van een corridor
+  const l = lines.slice().sort((a,b) => b.length - a.length)[0];
+  let tot = 0; const seg = l.slice(1).map((p,i) => { const d = dist(l[i],p); tot += d; return d; });
+  let goal = tot*frac, acc = 0;
+  for (let i=0;i<seg.length;i++){ if (acc+seg[i] >= goal){ const f=(goal-acc)/seg[i]; return [l[i][0]+(l[i+1][0]-l[i][0])*f, l[i][1]+(l[i+1][1]-l[i][1])*f]; } acc+=seg[i]; }
+  return l[l.length-1];
+}
+function slicePad(pad, m){ const out=[pad[0]]; let acc=0;
+  for (let i=1;i<pad.length;i++){ const d=dist(pad[i-1],pad[i]); if (acc+d>=m){ const f=(m-acc)/d; out.push([pad[i-1][0]+(pad[i][0]-pad[i-1][0])*f, pad[i-1][1]+(pad[i][1]-pad[i-1][1])*f]); return out; } acc+=d; out.push(pad[i]); }
+  return out; }
+function padLen(pad){ return pad.slice(1).reduce((t,p,i)=>t+dist(pad[i],p),0); }
+
+/* Kruispunten met verkeerslichten (OSM) */
+const VRI = D.vri.map(v => ({ ...v, takken: v.takken.map(t => ({ ...t, hoofd: t.hoofd || (corr[t.naam]?.c <= 2), q:0, d:0, cap:0, x:0, qm:0, l1:0, l2:0, len: padLen(t.pad) })) }));
+const VBY = Object.fromEntries(VRI.map(v => [v.id, v]));
+const PROG = {
+  'Nacht':              {cycle:60,  hoofd:.62, zij:.26, uitleg:'korte cyclus, hoofdrichting voorrang'},
+  'Ochtendspits':       {cycle:90,  hoofd:.58, zij:.30, uitleg:'lange cyclus, accent op inkomend verkeer'},
+  'Dal':                {cycle:70,  hoofd:.55, zij:.32, uitleg:'evenwichtige verdeling'},
+  'Avondspits':         {cycle:90,  hoofd:.60, zij:.28, uitleg:'lange cyclus, accent op uitgaand verkeer'},
+  'Weekend':            {cycle:70,  hoofd:.54, zij:.34, uitleg:'winkel- en vrijetijdsverkeer'},
+  'Groene golf R25':    {cycle:100, hoofd:.68, zij:.22, uitleg:'gekoppelde groentijden op de ring'},
+  'Afvoer omleiding':   {cycle:100, hoofd:.70, zij:.21, uitleg:'maximale afvoer op de omleidingsrichting'},
+  'Evenement uitstroom':{cycle:110, hoofd:.42, zij:.48, uitleg:'zijrichtingen uit het centrum krijgen meer groen'},
+  'Knipperlicht':       {cycle:0,   hoofd:.95, zij:.20, uitleg:'geel knipperlicht, voorrangsregeling'}
+};
+const PNAMES = Object.keys(PROG);
+function tijdsplan(min, dt){
+  if (dt === 'werkdag'){ if (min<360||min>=1320) return 'Nacht'; if (min<540) return 'Ochtendspits'; if (min>=930&&min<1110) return 'Avondspits'; return 'Dal'; }
+  if (min<480||min>=1320) return 'Nacht'; return 'Weekend';
+}
+
+/* Telramen (Telraam S2: auto, zwaar, fiets, voetganger, V85) */
+const TELRAAM = [
+  {id:'T1', straat:'Elisabethlaan', f:.45, fiets:1300, ped:900},
+  {id:'T2', straat:'Pastoor Dergentlaan', f:.5, fiets:950, ped:700},
+  {id:'T3', straat:'Statiestraat', f:.5, fiets:1900, ped:3200},
+  {id:'T4', straat:'Albertlaan', f:.5, fiets:720, ped:520},
+  {id:'T5', straat:'Amerstraat', f:.35, fiets:620, ped:480, offline:'06:40'},
+  {id:'T6', straat:'Langdorpsesteenweg', f:.55, fiets:540, ped:260},
+  {id:'T7', straat:'Betekomsesteenweg', f:.4, fiets:660, ped:240}
+].map(t => ({...t, ll: pointOn(corr[t.straat].lines, t.f), v:{auto:0,zwaar:0,fiets:0,ped:0,v85:0}}));
+const TBY = Object.fromEntries(TELRAAM.map(t=>[t.id,t]));
+
+/* Dynamische borden (VMS) aan de invalswegen */
+const VMS = [
+  {id:'B1', pos:'l', naam:'N10 Liersesteenweg (inkomend)', ll: slicePad(VBY.K08.takken.find(t=>t.dir==='NW').pad, 220).pop()},
+  {id:'B2', pos:'r', naam:'N19 Herseltsesteenweg (inkomend)', ll: slicePad(VBY.K09.takken.find(t=>t.dir==='N').pad, 240).pop()},
+  {id:'B3', pos:'l', naam:'N19 Leuvensesteenweg (inkomend)', ll: slicePad(VBY.K02.takken.find(t=>t.dir==='ZW').pad, 260).pop()},
+  {id:'B4', pos:'b', naam:'N223 Sint-Joris-Winge (inkomend)', ll: slicePad(VBY.K01.takken.find(t=>t.dir==='ZO').pad, 300).pop()},
+  {id:'B5', pos:'r', naam:'N10 Diestsesteenweg (inkomend)', ll: pointOn(corr['Diestsesteenweg'].lines, .82)}
+];
+const VMSBY = Object.fromEntries(VMS.map(b=>[b.id,b]));
+const PARK = [
+  {id:'PS', naam:'P Station', kort:'P STATION', cap:420, ll: pointOn(corr['Statieplein'].lines,.5)},
+  {id:'PD', naam:'P Demervallei', kort:'P DEMERVALLEI', cap:260, ll: pointOn(corr['Demervallei'].lines,.5)}
+].map(p=>({...p, bez:0}));
+
+/* App-doelgroepen (fictieve aantallen) */
+const GROEPEN = [
+  {id:'pendel', naam:'Pendelaars R25 / N10 / N19', n:3120}, {id:'bew_centrum', naam:'Bewoners centrum', n:1840},
+  {id:'bew_langdorp', naam:'Bewoners Langdorp', n:960}, {id:'bew_gelrode', naam:'Bewoners Gelrode', n:610},
+  {id:'bew_rillaar', naam:'Bewoners Rillaar', n:720}, {id:'handel', naam:'Handelaars centrum', n:214},
+  {id:'school', naam:'Scholen en ouders', n:2450}, {id:'lever', naam:'Leveranciers en vracht', n:186},
+  {id:'fiets', naam:'Fietsers', n:1390}, {id:'hulp', naam:'Hulpdiensten', n:42}, {id:'bezoek', naam:'Bezoekers evenementen', n:2650}
+];
+const GBY = Object.fromEntries(GROEPEN.map(g=>[g.id,g]));
+
+/* ================= Scenario's ================= */
+const TYPES = { dagelijks:{l:'Dagelijks', k:'#2f7fbf', p:1}, werken:{l:'Werken', k:'#d9822b', p:2}, evenement:{l:'Evenement', k:'#8a4fc4', p:3},
+  feestdag:{l:'Feestdag', k:'#1f9a8a', p:2}, incident:{l:'Incident', k:'#cf3329', p:4} };
+const DEFAULT_SC = [
+  { id:'spits', naam:'Ochtendspits+ R25 noord', type:'dagelijks',
+    beschrijving:'Groene golf op de noordelijke ring wanneer de toerit Ter Heidelaan verzadigt.',
+    trigger:{mode:'auto', sensor:'x:K08:ZW', op:'>', waarde:70, duur:10, terug:60, terugDuur:15},
+    acties:{ vri:{K06:'Groene golf R25', K08:'Groene golf R25', K09:'Groene golf R25'},
+      vms:{B1:['DRUK OP R25','CENTRUM VIA N10','+4 MIN']} } },
+  { id:'werken', naam:'Werken Pastoor Dergentlaan', type:'werken',
+    beschrijving:'Rioleringswerken. Doorgaand verkeer via Elisabethlaan en Albertlaan, fietsers kunnen door.',
+    trigger:{mode:'gepland', van:'2026-12-07', tot:'2026-12-18'},
+    acties:{ afsluiten:['Pastoor Dergentlaan'], omleiding:{'Elisabethlaan':.55,'Albertlaan':.25,'Oostelijke Ring':.2},
+      vri:{K04:'Afvoer omleiding'},
+      vms:{B3:['PASTOOR DERGENTLN','AFGESLOTEN','VOLG OMLEIDING'], B5:['PASTOOR DERGENTLN','AFGESLOTEN','VIA OOST. RING']},
+      app:{groepen:['bew_centrum','handel','fiets'], titel:'Werken Pastoor Dergentlaan', tekst:'Van 7 tot 18 december is de Pastoor Dergentlaan afgesloten voor autoverkeer. Volg de omleiding via Elisabethlaan en Albertlaan. Fietsers en voetgangers kunnen door.'} } },
+  { id:'school', naam:'Schoolstraten', type:'dagelijks',
+    beschrijving:'Schoolstraten bij begin en einde van de schooldag. Woensdag: middag.',
+    trigger:{mode:'gepland', dagen:[1,2,3,4,5], tijden:[['08:10','08:45'],['15:10','15:45']], tijdenWo:[['08:10','08:45'],['11:55','12:25']], vakantie:true},
+    acties:{ afsluiten:['Schoolstraat','Gasthuisstraat','Begijnhof'], omleiding:{'Elisabethlaan':.25,'Albertlaan':.2,'Amerstraat':.15} } },
+  { id:'kerst', naam:'Kerstmarkt Grote Markt', type:'evenement',
+    beschrijving:'Markt op en rond de Grote Markt. Bezoekers naar P Station en P Demervallei.',
+    trigger:{mode:'gepland', van:'2026-12-18', tot:'2026-12-20', tijden:[['15:00','23:30']]},
+    acties:{ afsluiten:['Grote Markt','Martelarenstraat','Bogaardenstraat','Kardinaal Mercierstraat'], omleiding:{'Elisabethlaan':.5,'Leuvensestraat':.5},
+      mult:{centrum:1.3}, ped:2.4,
+      vri:{K02:'Evenement uitstroom', K04:'Evenement uitstroom'},
+      vms:{B1:['KERSTMARKT','PARKEER','P STATION'], B2:['KERSTMARKT','PARKEER','P STATION'], B3:['KERSTMARKT','PARKEER','P DEMERVALLEI'], B4:['KERSTMARKT','PARKEER','P DEMERVALLEI'], B5:['KERSTMARKT','PARKEER','P STATION']},
+      app:{groepen:['bezoek','bew_centrum','handel'], titel:'Kerstmarkt: parkeer slim', tekst:'De Kerstmarkt loopt van 15 tot 23.30 uur. Parkeer in P Station of P Demervallei, vijf minuten wandelen naar de Grote Markt. Live vrije plaatsen in de app.'} } },
+  { id:'event', naam:'Evenement centrum (manueel)', type:'evenement',
+    beschrijving:'Sjabloon voor een stoet, sportwedstrijd of concert in het centrum.',
+    trigger:{mode:'manueel'},
+    acties:{ afsluiten:['Grote Markt','Leuvensestraat','Martelarenstraat','Bogaardenstraat'], omleiding:{'Westelijke Ring':.6,'Elisabethlaan':.4},
+      mult:{centrum:1.2}, ped:2,
+      vri:{K02:'Evenement uitstroom', K03:'Evenement uitstroom', K04:'Evenement uitstroom'},
+      vms:{B1:['EVENEMENT CENTRUM','VOLG','P+R DEMERVALLEI'], B3:['EVENEMENT CENTRUM','VOLG','P+R DEMERVALLEI']},
+      app:{groepen:['bezoek','bew_centrum','hulp'], titel:'Evenement in het centrum', tekst:'Het centrum is autovrij tijdens het evenement. Bewoners kunnen hun garage bereiken via de Elisabethlaan. Parkeer in P Demervallei.'} } },
+  { id:'oost', naam:'Omleiding R25 Oostelijke Ring', type:'incident',
+    beschrijving:'Bij een stremming op de Oostelijke Ring een deel van het verkeer via de N10 en het centrum leiden.',
+    trigger:{mode:'auto', sensor:'q:K05:Z', op:'>', waarde:250, duur:5, terug:80, terugDuur:10},
+    acties:{ verschuif:{van:'Oostelijke Ring', aandeel:.55, naar:{'Diestsesteenweg':.35,'Elisabethlaan':.35,'Langdorpsesteenweg':.3}},
+      vri:{K04:'Afvoer omleiding', K05:'Afvoer omleiding'},
+      vms:{B2:['R25 OOST GESTREMD','RICHTING DIEST','VIA CENTRUM'], B5:['R25 OOST GESTREMD','REKEN OP','+10 MIN']},
+      app:{groepen:['pendel','lever','hulp'], titel:'Stremming Oostelijke Ring', tekst:'Op de R25 Oostelijke Ring staat een wachtrij door een incident. Richting Diest: volg de omleiding via het centrum. Reken op 10 minuten extra.'} } },
+  { id:'feest', naam:'Feestdagregime', type:'feestdag',
+    beschrijving:'Rustige programma’s op wettelijke feestdagen, knipperlicht in de nacht.',
+    trigger:{mode:'gepland', feestdag:true},
+    acties:{ vriAlle:'Weekend', vriNacht:'Knipperlicht' } }
+];
+let SC = store.get('scenarios', null) || JSON.parse(JSON.stringify(DEFAULT_SC));
+const scBy = id => SC.find(s=>s.id===id);
+
+const FEESTDAGEN = ['2026-11-01','2026-11-11','2026-12-25','2027-01-01','2027-03-29','2027-05-01','2027-05-06','2027-05-17','2027-07-21','2027-08-15'];
+const VAKANTIE = [['2026-12-21','2027-01-03']];
+
+/* ================= Toestand ================= */
+const S = {
+  date: new Date(2026,11,1), min: 7*60+10, speed: 60, auto: store.get('auto', false),
+  active: new Map(), cond: {}, snooze: {}, suppress: {}, props: [], intervals: [],
+  manualClosed: new Set(), manualOpen: new Set(), vriManual: {}, vmsManual: {},
+  incidents: {}, hist: {}, lastHist: -1, log: [], sent: [], sel: null, tab: 'ov'
+};
+const iso = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+function dagtype(d){ const s=iso(d); if (FEESTDAGEN.includes(s)) return 'feestdag'; const w=d.getDay(); return w===0?'zondag':w===6?'zaterdag':'werkdag'; }
+const DTL = {werkdag:'Werkdag', zaterdag:'Zaterdag', zondag:'Zondag', feestdag:'Feestdag'};
+function vakantie(d){ const s=iso(d); return VAKANTIE.some(([a,b])=>s>=a&&s<=b); }
+
+/* ================= Profielen ================= */
+const norm = a => { const s=a.reduce((x,y)=>x+y,0); return a.map(v=>v/s); };
+const P_WERK = norm([.8,.5,.4,.4,.7,1.8,4.6,7.7,7.5,5.5,5.1,5.4,5.8,5.6,5.9,6.8,8.1,8.6,6.8,4.8,3.6,2.9,2.2,1.4]);
+const P_WEEK = norm([1.2,.9,.6,.5,.5,.8,1.5,2.6,4,5.6,6.8,7.4,7.6,7.2,7,7,7.1,7,6.4,5.4,4.2,3.4,2.6,1.7]);
+const P_FIETS = norm([.2,.1,.1,.1,.3,1.2,4,12,9,4.5,4,5,6,5,4.5,8,10,8,5,3.5,2.5,1.5,.8,.4]);
+const P_FIETS_W = norm([.3,.2,.1,.1,.1,.3,.8,2,4,7,9,10,9,9,9,9,8,7,5,3,2,1.5,1,.5]);
+const P_PED = norm([.3,.2,.1,.1,.2,.6,2,6,6,5,6,8,9,8,7,8,8,7,5,4,3,2,1,.5]);
+const interp = (P,min) => { const h=min/60, i=Math.floor(h)%24, f=h-Math.floor(h); return P[i]*(1-f)+P[(i+1)%24]*f; };
+const DAYF = {werkdag:1, zaterdag:.86, zondag:.66, feestdag:.6};
+
+/* ================= Effectieve configuratie ================= */
+function effective(){
+  const list = [...S.active.keys()].map(scBy).filter(Boolean).sort((a,b)=>TYPES[a.type].p - TYPES[b.type].p);
+  const E = {closed:new Map(), vri:{}, vms:{}, mult:1, multCentrum:1, ped:1, shifts:[], vriAlle:null, vriNacht:null};
+  for (const s of list){
+    const a = s.acties || {};
+    (a.afsluiten||[]).forEach(n => E.closed.set(n, {sc:s.id, omleiding:a.omleiding||{}}));
+    Object.entries(a.vri||{}).forEach(([k,p]) => E.vri[k] = {p, sc:s.id});
+    Object.entries(a.vms||{}).forEach(([k,l]) => E.vms[k] = {lines:l, sc:s.id});
+    if (a.mult?.centrum) E.multCentrum *= a.mult.centrum;
+    if (a.ped) E.ped *= a.ped;
+    if (a.verschuif) E.shifts.push(a.verschuif);
+    if (a.vriAlle) E.vriAlle = a.vriAlle;
+    if (a.vriNacht) E.vriNacht = a.vriNacht;
+  }
+  S.manualClosed.forEach(n => E.closed.set(n, {sc:'manueel', omleiding:{}}));
+  S.manualOpen.forEach(n => E.closed.delete(n));
+  return E;
+}
+function vriProgram(v, E, dt){
+  if (S.vriManual[v.id]) return {naam:S.vriManual[v.id], bron:'manueel'};
+  if (E.vri[v.id]) return {naam:E.vri[v.id].p, bron:scBy(E.vri[v.id].sc)?.naam || 'scenario'};
+  const tp = tijdsplan(S.min, dt);
+  if (tp==='Nacht' && E.vriNacht && (S.min<330 || S.min>=1380)) return {naam:E.vriNacht, bron:'Feestdagregime'};
+  if (E.vriAlle && tp!=='Nacht') return {naam:E.vriAlle, bron:'Feestdagregime'};
+  return {naam:tp, bron:'tijdsplan'};
+}
+
+/* ================= Simulatiestap ================= */
+const noise = {};
+function nz(k, dtM){ let v = noise[k] ?? 1; v += (Math.random()-.5)*.05*Math.sqrt(dtM) + (1-v)*.03*dtM; v = clamp(v,.82,1.2); noise[k]=v; return v; }
+function step(dtM){
+  const dt = dagtype(S.date), P = dt==='werkdag' ? P_WERK : P_WEEK, E = effective();
+  const vak = vakantie(S.date);
+  const hourShare = interp(P, S.min) * DAYF[dt] * (vak && dt==='werkdag' ? .88 : 1);
+  // 1. basisstromen per corridor (vtg/u, beide richtingen)
+  for (const n in corr){
+    const c = corr[n]; c.closed = E.closed.has(n);
+    let f = c.aadt * hourShare * nz('c'+n, dtM);
+    if (CENTRUM.has(n)) f *= E.multCentrum;
+    c.base = f; c.flow = c.closed ? 0 : f;
+    c.capF = 1; Object.values(S.incidents).forEach(i => { if (i.corr.includes(n)) c.capF = Math.min(c.capF, i.capF); });
+  }
+  // 2. omleidingen bij afsluitingen en verschuivingen
+  E.closed.forEach((info, n) => { const c = corr[n]; if (!c) return;
+    const om = Object.entries(info.omleiding||{}); const tot = Math.max(1, om.reduce((s,[,v])=>s+v,0));   // som < 1: de rest verdwijnt (bestemmingsverkeer)
+    om.forEach(([t,v]) => { if (corr[t] && !corr[t].closed) corr[t].flow += c.base * v / tot; }); });
+  E.shifts.forEach(sh => { const c = corr[sh.van]; if (!c) return; const d = c.flow*sh.aandeel; c.flow -= d;
+    Object.entries(sh.naar).forEach(([t,v]) => { if (corr[t] && !corr[t].closed) corr[t].flow += d*v; }); });
+  for (const n in corr){ const c = corr[n]; c.ratio = c.closed ? 0 : c.flow / (c.cap * c.capF); }
+  // 3. kruispunten: vraag, capaciteit, wachtrij, lussen
+  for (const v of VRI){
+    const pr = vriProgram(v, E, dt); v.prog = pr.naam; v.bron = pr.bron; const P0 = PROG[pr.naam] || PROG.Dal;
+    v.cycle = P0.cycle;
+    for (const t of v.takken){
+      const c = corr[t.naam];
+      t.closed = !!(c && c.closed);
+      t.d = t.closed ? 0 : (c ? c.flow*.55 : 140*hourShare*24) ;
+      const g = t.hoofd ? P0.hoofd : P0.zij; t.g = g;
+      const lanes = 1;                                                  // Aarschotse kruispunten: één opstelstrook per richting
+      t.cap = 1750 * lanes * g * (c ? c.capF : 1) * (P0.cycle===0 && !t.hoofd ? .9 : 1);
+      t.x = t.cap>0 ? t.d / t.cap : 0;
+      t.q = clamp(t.q + (t.d - t.cap) * dtM/60, 0, 110);                 // overloop (vtg)
+      const red = P0.cycle ? t.d/3600 * P0.cycle*(1-g) : t.d/3600*8;       // wachtenden per rood
+      const rnd = t.x<.98 ? t.x*t.x/(2*(1-t.x)) : 25;                       // toevallige overloop
+      t.qm = Math.min(t.len+400, (t.q + red + rnd) * 6.5 / lanes);
+      t.l1 = clamp(8 + 72*Math.pow(Math.min(t.x,1.2),1.5) + (Math.random()-.5)*4, 0, 98);
+      t.l2 = t.qm > 80 ? clamp(62 + (t.qm-80)/5, 0, 99) : clamp(4 + 28*t.x + (Math.random()-.5)*3, 0, 60);
+      t.delay = (P0.cycle ? P0.cycle*Math.pow(1-g,2)/(2*(1-Math.min(t.x,.95)*g)) : 6) + Math.min(480, t.cap>0 ? t.q/t.cap*3600 : 0);
+    }
+  }
+  // 4. telramen
+  const PF = dt==='werkdag' && !vak ? P_FIETS : P_FIETS_W;
+  for (const t of TELRAAM){
+    const c = corr[t.straat];
+    t.v.auto = Math.round(c.flow * nz('ta'+t.id, dtM)); t.v.zwaar = Math.round(t.v.auto*.045);
+    t.v.fiets = Math.round(t.fiets*interp(PF,S.min)*(dt==='zondag'||dt==='feestdag'?.7:1)*nz('tf'+t.id,dtM) * (c.closed?1.15:1));
+    t.v.ped = Math.round(t.ped*interp(P_PED,S.min)*(CENTRUM.has(t.straat)?E.ped:1)*nz('tp'+t.id,dtM));
+    t.v.v85 = c.closed ? 0 : Math.round(clamp(54 - 22*Math.max(0, c.ratio-.45) + (nz('tv'+t.id,dtM)-1)*20, 12, 60));
+  }
+  // 5. parkings
+  const h = S.min/60, ev = E.ped>1 ? 1 : 0;
+  PARK[0].bez = clamp((dt==='werkdag' ? .22 + .68*Math.exp(-Math.pow((h-12.5)/4.2,6)) : .3 + .25*Math.exp(-Math.pow((h-15)/4,4))) + ev*.25*(h>15&&h<23), .05, .99);
+  PARK[1].bez = clamp(.12 + .55*Math.exp(-Math.pow((h-14.5)/3.6,4))*(dt==='werkdag'?1:1.2) + ev*.45*(h>15&&h<23), .05, .99);
+}
+
+/* ================= Sensoren (voor triggers en grafieken) ================= */
+function sensors(){
+  const L = [];
+  VRI.forEach(v => v.takken.forEach(t => {
+    L.push({key:`q:${v.id}:${t.dir}`, label:`Wachtrij ${v.id} ${t.naam} (${t.dir})`, unit:'m', get:()=>t.qm});
+    L.push({key:`x:${v.id}:${t.dir}`, label:`Verzadigingsgraad ${v.id} ${t.naam} (${t.dir})`, unit:'%', get:()=>t.x*100});
+  }));
+  CNAMES.filter(n=>corr[n].c<=3).forEach(n => L.push({key:`ic:${n}`, label:`Drukte ${n} (I/C)`, unit:'%', get:()=>corr[n].ratio*100}));
+  TELRAAM.forEach(t => { L.push({key:`tr:${t.id}:auto`, label:`Telraam ${t.id} ${t.straat}: auto's`, unit:'/u', get:()=>t.v.auto});
+                         L.push({key:`tr:${t.id}:fiets`, label:`Telraam ${t.id} ${t.straat}: fietsers`, unit:'/u', get:()=>t.v.fiets}); });
+  PARK.forEach(p => L.push({key:`p:${p.id}`, label:`Bezetting ${p.naam}`, unit:'%', get:()=>p.bez*100}));
+  return L;
+}
+const SENS = sensors(); const SBY = Object.fromEntries(SENS.map(s=>[s.key,s]));
+const sval = k => SBY[k] ? SBY[k].get() : NaN;
+
+function record(){
+  const slot = Math.floor(S.min/5);
+  if (slot === S.lastHist) return; S.lastHist = slot;
+  const push = (k,v) => { const a = S.hist[k] ||= []; a.push(v); if (a.length>48) a.shift(); };
+  VRI.forEach(v => v.takken.forEach(t => { push(`q:${v.id}:${t.dir}`, t.qm); push(`x:${v.id}:${t.dir}`, t.x*100); }));
+  TELRAAM.forEach(t => ['auto','fiets','ped','zwaar','v85'].forEach(m => push(`tr:${t.id}:${m}`, t.v[m])));
+  for (const n in corr) if (corr[n].c<=4) push(`ic:${n}`, corr[n].ratio*100);
+  push('k:in', kpiInkomend()); push('k:fiets', TELRAAM.reduce((s,t)=>s+(t.offline?0:t.v.fiets),0)); push('k:ring', kpiRing().tt);
+  PARK.forEach(p => push(`p:${p.id}`, p.bez*100));
+}
+const INVAL = ['Liersesteenweg','Diestsesteenweg','Leuvensesteenweg','Herseltsesteenweg','Steenweg op Sint-Joris-Winge','Langdorpsesteenweg','Betekomsesteenweg'];
+function kpiInkomend(){ return INVAL.reduce((s,n)=>s + (corr[n] ? corr[n].flow*.5 : 0), 0); }
+const RING = {'Westelijke Ring':2.4,'Ter Heidelaan':1.6,'Witte Molenlaan':1.2,'Gijmelsesteenweg':1.0,'Oostelijke Ring':1.3};
+const RINGVRI = [['K03','N'],['K06','NO'],['K08','ZW'],['K09','ZW'],['K07','N'],['K05','N'],['K04','N']];
+function kpiRing(){
+  let tt = 0, ff = 0;
+  for (const [n,km] of Object.entries(RING)){ const c=corr[n]; const x=Math.min(c.ratio*.8, 1.6); tt += km/(50/(1+.15*Math.pow(x,4)))*60; ff += km/50*60; }
+  RINGVRI.forEach(([k,d]) => { const t = VBY[k]?.takken.find(t=>t.dir===d); if (t){ tt += t.delay/60; ff += 15/60; } });
+  return {tt, ff};
+}
+
+/* ================= Planning en triggers ================= */
+function inWindow(s, d=S.date, min=S.min){
+  const tr = s.trigger; if (tr.mode!=='gepland') return false;
+  const ds = iso(d), w = d.getDay();
+  if (tr.feestdag) return dagtype(d)==='feestdag';
+  if (tr.van && ds < tr.van) return false;
+  if (tr.tot && ds > tr.tot) return false;
+  if (tr.dagen && !tr.dagen.includes(w)) return false;
+  if (tr.vakantie && vakantie(d)) return false;
+  if (tr.dagen && dagtype(d)==='feestdag') return false;
+  const tijden = (w===3 && tr.tijdenWo) ? tr.tijdenWo : tr.tijden;
+  if (!tijden) return true;
+  return tijden.some(([a,b]) => min >= toMin(a) && min < toMin(b));
+}
+function windowsToday(s){
+  const tr = s.trigger; if (tr.mode!=='gepland') return [];
+  if (!inWindowDay(s)) return [];
+  const w = S.date.getDay(); const tijden = (w===3 && tr.tijdenWo) ? tr.tijdenWo : tr.tijden;
+  return tijden ? tijden.map(([a,b])=>[toMin(a),toMin(b)]) : [[0,1440]];
+}
+function inWindowDay(s){ const tr=s.trigger, ds=iso(S.date), w=S.date.getDay();
+  if (tr.feestdag) return dagtype(S.date)==='feestdag';
+  if (tr.van && ds<tr.van) return false; if (tr.tot && ds>tr.tot) return false;
+  if (tr.dagen && (!tr.dagen.includes(w) || dagtype(S.date)==='feestdag')) return false;
+  if (tr.vakantie && vakantie(S.date)) return false; return true; }
+
+function evaluate(dtM){
+  for (const s of SC){
+    const tr = s.trigger, on = S.active.has(s.id);
+    if (tr.mode==='gepland'){
+      const iw = inWindow(s);
+      if (!iw) S.suppress[s.id] = false;
+      if (iw && !on && !S.suppress[s.id]) activate(s.id, 'planning');
+      if (!iw && on && S.active.get(s.id).by==='planning') deactivate(s.id, 'planning');
+    }
+    if (tr.mode==='auto'){
+      const v = sval(tr.sensor); if (isNaN(v)) continue;
+      const st = S.cond[s.id] ||= {on:0, off:0};
+      const hit = tr.op==='<' ? v < tr.waarde : v > tr.waarde;
+      const clear = tr.op==='<' ? v > (tr.terug ?? tr.waarde) : v < (tr.terug ?? tr.waarde);
+      if (!on){
+        st.off = 0; st.on = hit ? st.on + dtM : 0;
+        if (st.on >= tr.duur && !(S.snooze[s.id] > absMin()) && !S.props.some(p=>p.id===s.id)){
+          const why = `${SBY[tr.sensor].label}: ${nf(v)} ${SBY[tr.sensor].unit} (drempel ${tr.op} ${tr.waarde} gedurende ${tr.duur} min)`;
+          if (S.auto){ activate(s.id, 'automatisch', why); }
+          else { S.props.push({id:s.id, dir:'aan', why}); log('alarm', `Voorstel: ${s.naam} activeren. ${why}`); renderProps(); }
+        }
+      } else {
+        st.on = 0; st.off = clear ? st.off + dtM : 0;
+        if (st.off >= (tr.terugDuur ?? 10) && !S.props.some(p=>p.id===s.id) && !(S.snooze[s.id] > absMin())){
+          const why = `${SBY[tr.sensor].label} terug onder ${tr.terug} ${SBY[tr.sensor].unit} sinds ${tr.terugDuur} min`;
+          if (S.auto){ deactivate(s.id, 'automatisch', why); }
+          else { S.props.push({id:s.id, dir:'uit', why}); log('alarm', `Voorstel: ${s.naam} afschakelen. ${why}`); renderProps(); }
+        }
+      }
+    }
+  }
+}
+const absMin = () => Math.floor(S.date/60000) + S.min;
+
+/* ================= Acties ================= */
+function log(cat, tekst){ S.log.unshift({t:S.min, d:iso(S.date), cat, tekst}); if (S.log.length>250) S.log.pop(); }
+function toast(t){ const el = document.createElement('div'); el.textContent = t; $('#toast').prepend(el); setTimeout(()=>el.remove(), 4200); }
+function activate(id, by, why){
+  const s = scBy(id); if (!s || S.active.has(id)) return;
+  S.active.set(id, {since:S.min, by}); S.props = S.props.filter(p=>p.id!==id);
+  S.intervals.push({id, d:iso(S.date), a:S.min, b:null});
+  log('scenario', `${s.naam} geactiveerd (${by})${why ? '. '+why : ''}`);
+  const a = s.acties||{};
+  if (a.app && a.app.groepen?.length) sendApp(a.app.groepen, a.app.titel, a.app.tekst, a.app.niveau||'hinder', `bij activatie van ${s.naam}`);
+  toast(`${s.naam}: actief`);
+  renderScenarios(true); renderProps(); paintAll();
+}
+function deactivate(id, by, why){
+  const s = scBy(id); if (!s || !S.active.has(id)) return;
+  S.active.delete(id); S.props = S.props.filter(p=>p.id!==id);
+  const iv = S.intervals.slice().reverse().find(i=>i.id===id && i.b===null); if (iv) iv.b = S.min;
+  if (by==='operator' && s.trigger.mode==='gepland' && inWindow(s)) S.suppress[id] = true;
+  if (s.trigger.mode==='auto') S.cond[id] = {on:0, off:0};
+  log('scenario', `${s.naam} afgeschakeld (${by})${why ? '. '+why : ''}`);
+  toast(`${s.naam}: afgeschakeld`);
+  renderScenarios(true); renderProps(); paintAll();
+}
+function sendApp(groepen, titel, tekst, niveau, bron){
+  const n = groepen.reduce((s,g)=>s+(GBY[g]?.n||0),0);
+  S.sent.unshift({t:S.min, d:iso(S.date), groepen, titel, tekst, niveau, n, bron});
+  log('app', `Bericht "${titel}" naar ${groepen.map(g=>GBY[g]?.naam).join(', ')} (${nf(n)} toestellen)`);
+}
+function vmsText(b, E){
+  if (S.vmsManual[b.id]) return {lines:S.vmsManual[b.id], bron:'manueel'};
+  if (E.vms[b.id]) return {lines:E.vms[b.id].lines, bron:scBy(E.vms[b.id].sc)?.naam||'scenario'};
+  const fr = p => Math.max(0, Math.round(p.cap*(1-p.bez)));
+  const pad = (a,b) => a + ' '.repeat(Math.max(1, 17-a.length-b.length)) + b;
+  return {lines:[pad('P STATION', fr(PARK[0])>0 ? String(fr(PARK[0])) : 'VOL'), pad('P DEMERVALLEI', String(fr(PARK[1]))), 'CENTRUM 5 MIN'], bron:'parkeerverwijzing'};
+}
+
+/* ================= Kaart ================= */
+const g = D.grb;
+const map = L.map('map', {zoomControl:true, attributionControl:true, minZoom:13.5, maxZoom:18, zoomSnap:.5, zoomDelta:.5,
+  maxBounds:[[g.south,g.west],[g.north,g.east]], maxBoundsViscosity:.8});
+map.zoomControl.setPosition('topright');
+map.attributionControl.setPrefix(false).addAttribution('Ondergrond © Digitaal Vlaanderen (GRB) · wegen © OpenStreetMap-bijdragers');
+L.tileLayer('https://geo.api.vlaanderen.be/GRB/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=grb_bsk_grijs&STYLE=&FORMAT=image/png&TILEMATRIXSET=GoogleMapsVL&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}', {className:'map-bg', maxZoom:19}).addTo(map);
+map.fitBounds([[50.979,4.818],[51.001,4.852]]);
+const losColor = r => r<.5 ? 'var(--ok)' : r<.72 ? 'var(--mid)' : r<.9 ? 'var(--warn)' : 'var(--crit)';
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v.slice(4,-1)).trim();
+const W = {0:7,1:6,2:5,3:4.5,4:3.5,5:3};
+const corrLayers = {};
+CNAMES.slice().reverse().forEach(n => {
+  const c = corr[n];
+  const casing = L.polyline(c.lines, {weight:W[c.c]+3, color:'#fff', opacity:.9, interactive:false, lineCap:'round'}).addTo(map);
+  const line = L.polyline(c.lines, {weight:W[c.c], color:'#888', opacity:.95, lineCap:'round', interactive:false}).addTo(map);
+  const hit = L.polyline(c.lines, {weight:16, opacity:0}).addTo(map);
+  hit.bindTooltip(()=>`<b>${esc(n)}</b>${c.ref?' · '+esc(c.ref):''}<br>${c.closed?'afgesloten':nf(c.flow)+' vtg/u · drukte '+nf(c.ratio*100)+'%'}`, {sticky:true});
+  hit.on('click', () => select({k:'corr', id:n}));
+  corrLayers[n] = {casing, line, hit};
+});
+const queueLayers = {};
+VRI.forEach(v => v.takken.forEach(t => { queueLayers[v.id+t.dir] = L.polyline([], {weight:10, color:'#cf3329', opacity:.5, lineCap:'butt', interactive:false}).addTo(map); }));
+const mk = (ll, html, cls, anchor) => L.marker(ll, {icon:L.divIcon({className:'mk', html:`<div class="${cls}">${html}</div>`, iconSize:null, iconAnchor:anchor||[14,10]}), riseOnHover:true, keyboard:true}).addTo(map);
+const markers = {};
+VRI.forEach(v => { markers[v.id] = mk(v.ll, `<span class="h"><i></i><i></i><i></i></span>${v.id}`, 'vri', [20,11]);
+  markers[v.id].bindTooltip(()=>`<b>${esc(v.naam)}</b><br>programma ${esc(v.prog)} · ${esc(v.bron)}`, {direction:'top', offset:[0,-12]});
+  markers[v.id].on('click', ()=>select({k:'vri', id:v.id})); });
+TELRAAM.forEach(t => { markers[t.id] = mk(t.ll, `${t.id}`, 'tlr', [11,8]);
+  markers[t.id].bindTooltip(()=>t.offline ? `<b>Telraam ${t.id}</b> ${esc(t.straat)}<br>laatste meting ${t.offline}` : `<b>Telraam ${t.id}</b> ${esc(t.straat)}<br>${t.v.auto} auto · ${t.v.fiets} fiets · ${t.v.ped} te voet /u`, {direction:'top', offset:[0,-10]});
+  markers[t.id].on('click', ()=>select({k:'tr', id:t.id})); });
+const VPOS = {l:['calc(-100% - 8px)','-50%'], r:['8px','-50%'], b:['-50%','10px'], t:['-50%','calc(-100% - 10px)']};
+VMS.forEach(b => { markers[b.id] = L.marker(b.ll, {icon:L.divIcon({className:'mk', html:`<div class="vmpt"></div><div class="vmk" style="--tx:${VPOS[b.pos][0]};--ty:${VPOS[b.pos][1]}"></div>`, iconSize:[0,0], iconAnchor:[0,0]}), riseOnHover:true}).addTo(map);
+  markers[b.id].bindTooltip(()=>`<b>Bord ${b.id}</b> · ${esc(b.naam)}`, {direction:'top', offset:[0,-14]});
+  markers[b.id].on('click', ()=>select({k:'vms', id:b.id})); });
+PARK.forEach(p => { markers[p.id] = mk(p.ll, 'P', 'pk', [10,9]);
+  markers[p.id].bindTooltip(()=>`<b>${esc(p.naam)}</b><br>${Math.round(p.cap*(1-p.bez))} van ${p.cap} vrij`, {direction:'top', offset:[0,-10]});
+  markers[p.id].on('click', ()=>select({k:'park', id:p.id})); });
+
+function paintMap(){
+  const cas = css('var(--casing)'), cl = css('var(--closed)'), acc = css('var(--accent)');
+  const cols = {ok:css('var(--ok)'), mid:css('var(--mid)'), warn:css('var(--warn)'), crit:css('var(--crit)')};
+  for (const n in corrLayers){
+    const c = corr[n], L0 = corrLayers[n];
+    const col = c.closed ? cl : c.ratio<.5 ? cols.ok : c.ratio<.72 ? cols.mid : c.ratio<.9 ? cols.warn : cols.crit;
+    L0.line.setStyle({color:col, dashArray: c.closed ? '6 6' : null, opacity: c.c>=4 && !c.closed && c.ratio<.5 ? .55 : .95});
+    const s = S.sel && S.sel.k==='corr' && S.sel.id===n;
+    L0.casing.setStyle({color: s ? acc : cas, opacity: s || c.closed ? .95 : .75, weight: W[c.c] + (s?7:3)});
+  }
+  VRI.forEach(v => {
+    v.takken.forEach(t => { const ly = queueLayers[v.id+t.dir];
+      if (t.qm > 35 && !t.closed){ ly.setLatLngs(slicePad(t.pad, Math.min(t.qm, t.len))); ly.setStyle({color: t.qm>200 ? cols.crit : cols.warn, opacity:.55}); }
+      else ly.setLatLngs([]); });
+    const worst = Math.max(...v.takken.map(t=>t.x)), el = markers[v.id].getElement()?.firstElementChild;
+    if (el){ el.dataset.s = worst<.75 ? 0 : worst<.92 ? 1 : 2; el.dataset.o = v.bron==='tijdsplan' ? 0 : 1;
+      el.classList.toggle('sel-ring', S.sel?.k==='vri' && S.sel.id===v.id); }
+  });
+  TELRAAM.forEach(t => { const el = markers[t.id].getElement()?.firstElementChild; if (!el) return;
+    el.dataset.off = t.offline ? 1 : 0;
+    el.classList.toggle('sel-ring', S.sel?.k==='tr' && S.sel.id===t.id); });
+  const E = effective();
+  VMS.forEach(b => { const el = markers[b.id].getElement()?.querySelector('.vmk'); if (!el) return;
+    el.textContent = vmsText(b,E).lines.map(l=>(l||'').slice(0,17)).join('\n');
+    el.classList.toggle('sel-ring', S.sel?.k==='vms' && S.sel.id===b.id); });
+  PARK.forEach(p => { const el = markers[p.id].getElement()?.firstElementChild; if (!el) return;
+    el.textContent = `P ${Math.round(p.cap*(1-p.bez))}`; el.classList.toggle('sel-ring', S.sel?.k==='park' && S.sel.id===p.id); });
+}
+
+/* ================= Grafiekjes ================= */
+function spark(arr, {h=26, w=160, color='var(--accent)', max=null, thr=null}={}){
+  if (!arr || arr.length<2) return `<svg viewBox="0 0 ${w} ${h}"></svg>`;
+  const m = max ?? Math.max(1, ...arr) * 1.1;
+  const x = i => i/(arr.length-1)*(w-4)+1, y = v => h-2 - clamp(v/m,0,1)*(h-5);
+  const d = arr.map((v,i)=>`${i?'L':'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('');
+  const t = thr!=null ? `<line x1="0" x2="${w}" y1="${y(thr)}" y2="${y(thr)}" stroke="var(--crit)" stroke-dasharray="3 3" stroke-width="1" vector-effect="non-scaling-stroke"/>` : '';
+  return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+    <line x1="0" x2="${w}" y1="${h-2}" y2="${h-2}" stroke="var(--line)" stroke-width="1" vector-effect="non-scaling-stroke"/>${t}
+    <path d="${d}L${x(arr.length-1)},${h-2}L1,${h-2}Z" fill="${color}" fill-opacity=".14"/>
+    <path d="${d}" fill="none" stroke="${color}" stroke-width="1.6" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>
+    <circle cx="${x(arr.length-1)}" cy="${y(arr[arr.length-1])}" r="2.4" fill="${color}"/></svg>`;
+}
+function chart(series, {h=110, w=330, unit='', thr=null}={}){
+  // meerdere reeksen, laatste 4 uur (48 × 5 min), met as
+  const n = Math.max(...series.map(s=>s.data.length)); if (n<2) return '<p class="empty">Nog te weinig meetpunten.</p>';
+  const m = Math.max(10, thr||0, ...series.flatMap(s=>s.data)) * 1.12;
+  const L0=34, R=6, T=6, B=18, iw=w-L0-R, ih=h-T-B;
+  const x = i => L0 + i/(n-1)*iw, y = v => T + ih - v/m*ih;
+  const nice = (()=>{ const raw=m/3, p=Math.pow(10,Math.floor(Math.log10(raw))), f=raw/p; return (f<1.5?1:f<3?2:f<7?5:10)*p; })();
+  let g='';
+  for (let v=0; v<=m; v+=nice) g += `<line x1="${L0}" x2="${w-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" stroke-width="1"/><text x="${L0-4}" y="${y(v)+3.5}" text-anchor="end" font-size="9.5" fill="var(--muted)" font-family="var(--f-mono)">${nf(v)}</text>`;
+  const t0 = S.lastHist*5 - (n-1)*5;
+  for (let i=0;i<n;i++){ const tm = t0+i*5; if (((tm%60)+60)%60===0) g += `<text x="${x(i)}" y="${h-4}" text-anchor="middle" font-size="9.5" fill="var(--muted)" font-family="var(--f-mono)">${hhmm(tm)}</text>`; }
+  if (thr!=null) g += `<line x1="${L0}" x2="${w-R}" y1="${y(thr)}" y2="${y(thr)}" stroke="var(--crit)" stroke-dasharray="4 3" stroke-width="1"/>`;
+  const lines = series.map(s => { const off = n - s.data.length; const d = s.data.map((v,i)=>`${i?'L':'M'}${x(i+off).toFixed(1)},${y(v).toFixed(1)}`).join('');
+    const last = s.data[s.data.length-1];
+    return `<path d="${d}" fill="none" stroke="${s.c}" stroke-width="1.8" stroke-linejoin="round"/><circle cx="${x(n-1)}" cy="${y(last)}" r="2.8" fill="${s.c}"/>`; }).join('');
+  const leg = series.length>1 ? `<div class="row" style="display:flex;gap:10px;flex-wrap:wrap;font-size:11px">${series.map(s=>`<span><span style="display:inline-block;width:10px;height:3px;background:${s.c};vertical-align:middle;margin-right:4px"></span>${esc(s.l)}</span>`).join('')}</div>` : '';
+  return `<svg viewBox="0 0 ${w} ${h}" style="width:100%;height:auto;display:block" role="img" aria-label="Verloop laatste uren${unit?' in '+unit:''}">${g}${lines}</svg>${leg}`;
+}
+
+/* ================= Panelen ================= */
+function trigText(s){
+  const t = s.trigger;
+  if (t.mode==='manueel') return 'Manueel door de operator';
+  if (t.mode==='auto') return `Auto: ${SBY[t.sensor]?.label || t.sensor} ${t.op} ${t.waarde} ${SBY[t.sensor]?.unit||''} · ${t.duur} min`;
+  if (t.feestdag) return 'Gepland: wettelijke feestdagen';
+  const per = t.van ? `${fmtD(t.van)} – ${fmtD(t.tot)}` : 'schooldagen';
+  const tijden = t.tijden ? ' · ' + t.tijden.map(([a,b])=>`${a}–${b}`).join(', ') : '';
+  return `Gepland: ${per}${tijden}`;
+}
+const fmtD = s => { if (!s) return ''; const d = new Date(s+'T12:00'); return d.toLocaleDateString('nl-BE',{day:'numeric', month:'short'}); };
+function actTags(s){
+  const a = s.acties||{}, T=[];
+  if (a.afsluiten?.length) T.push(`${a.afsluiten.length} ${a.afsluiten.length>1?'straten':'straat'} dicht`);
+  if (a.omleiding && Object.keys(a.omleiding).length || a.verschuif) T.push('omleiding');
+  const nv = Object.keys(a.vri||{}).length; if (nv) T.push(`${nv} VRI`); if (a.vriAlle) T.push('alle VRI');
+  const nb = Object.keys(a.vms||{}).length; if (nb) T.push(`${nb} ${nb>1?'borden':'bord'}`);
+  if (a.app?.groepen?.length) T.push('appbericht');
+  return T.map(t=>`<span class="tag">${t}</span>`).join('');
+}
+function actList(s){
+  const a = s.acties||{}, L=[];
+  if (a.afsluiten?.length) L.push(`Afsluiten: ${a.afsluiten.join(', ')}`);
+  if (a.omleiding && Object.keys(a.omleiding).length) L.push(`Omleiding via ${Object.keys(a.omleiding).join(', ')}`);
+  if (a.verschuif) L.push(`${Math.round(a.verschuif.aandeel*100)}% van ${a.verschuif.van} via ${Object.keys(a.verschuif.naar).join(', ')}`);
+  Object.entries(a.vri||{}).forEach(([k,p])=>L.push(`${k}: programma ${p}`));
+  if (a.vriAlle) L.push(`Alle kruispunten: ${a.vriAlle}${a.vriNacht?', nacht: '+a.vriNacht:''}`);
+  Object.entries(a.vms||{}).forEach(([k,l])=>L.push(`Bord ${k}: ${l.filter(Boolean).join(' / ')}`));
+  if (a.app?.groepen?.length) L.push(`App naar ${a.app.groepen.map(g=>GBY[g]?.naam).join(', ')}`);
+  if (a.mult?.centrum) L.push(`Verwachte drukte centrum ×${a.mult.centrum}`);
+  return L.map(x=>`<li>${esc(x)}</li>`).join('');
+}
+let confirmId = null, scSig = '';
+const openDet = new Set();
+function renderScenarios(force){
+  const sig = JSON.stringify([[...S.active.entries()], S.props.map(p=>p.id+p.dir), Object.entries(S.cond).map(([k,c])=>k+Math.floor(c.on)), confirmId, SC.length]);
+  if (!force && sig===scSig) return; scSig = sig;
+  const html = SC.map(s => {
+    const T = TYPES[s.type]||TYPES.dagelijks, on = S.active.has(s.id), prop = S.props.find(p=>p.id===s.id);
+    const st = S.cond[s.id];
+    let state = on ? `<span class="pill on">Actief</span>` : prop ? `<span class="pill prop">Voorstel</span>` :
+      s.trigger.mode==='gepland' ? `<span class="pill">Gepland</span>` : s.trigger.mode==='auto' ? `<span class="pill">Bewaakt</span>` : `<span class="pill">Klaar</span>`;
+    let progress = '';
+    if (s.trigger.mode==='auto' && !on && st?.on>0) progress = `<div class="prog" title="Drempel overschreden sinds ${nf(st.on)} van ${s.trigger.duur} min"><i style="width:${clamp(st.on/s.trigger.duur*100,0,100)}%"></i></div>`;
+    const since = on ? `<span class="muted" style="font-size:11.5px">sinds ${hhmm(S.active.get(s.id).since)} · ${esc(S.active.get(s.id).by)}</span>` : '';
+    const btn = confirmId===s.id
+      ? `<span style="font-size:12px;font-weight:700">${on?'Afschakelen':'Activeren'}?</span><button class="btn sm ${on?'danger':'pri'}" data-do="${on?'off':'on'}" data-id="${s.id}">Bevestig</button><button class="btn sm" data-do="cancel">Annuleer</button>`
+      : `<button class="btn sm ${on?'':'pri'}" data-do="ask" data-id="${s.id}">${on?'Afschakelen':'Activeren'}</button><button class="btn sm" data-do="edit" data-id="${s.id}">Bewerken</button>`;
+    return `<article class="sc ${on?'on':''}" style="--sc:${T.k}">
+      <div class="sc-h"><b>${esc(s.naam)}</b>${state}</div>
+      <div class="trig"><span style="color:${T.k};font-weight:800">${T.l}</span> · ${esc(trigText(s))}</div>
+      ${progress}
+      <div class="acts">${actTags(s)}</div>
+      <details data-id="${s.id}" ${openDet.has(s.id)?'open':''}><summary>Wat doet dit scenario?</summary><p class="muted" style="margin:5px 0 0">${esc(s.beschrijving||'')}</p><ul>${actList(s)}</ul></details>
+      <div class="row">${btn}${since}</div></article>`;
+  }).join('');
+  $('#sclist').innerHTML = html;
+}
+$('#sclist').addEventListener('toggle', e => { const d = e.target; if (d.tagName==='DETAILS') d.open ? openDet.add(d.dataset.id) : openDet.delete(d.dataset.id); }, true);
+$('#sclist').addEventListener('click', e => {
+  const b = e.target.closest('button[data-do]'); if (!b) return;
+  const id = b.dataset.id;
+  if (b.dataset.do==='ask'){ confirmId = id; }
+  else if (b.dataset.do==='cancel'){ confirmId = null; }
+  else if (b.dataset.do==='on'){ confirmId = null; activate(id, 'operator'); }
+  else if (b.dataset.do==='off'){ confirmId = null; deactivate(id, 'operator'); }
+  else if (b.dataset.do==='edit'){ openBuilder(id); }
+  renderScenarios(true);
+});
+
+function renderProps(){
+  $('#props').innerHTML = S.props.map(p => { const s = scBy(p.id); if (!s) return '';
+    return `<div class="prop" role="alert"><b>Voorstel: ${esc(s.naam)} ${p.dir==='aan'?'activeren':'afschakelen'}</b><span class="muted">${esc(p.why)}</span>
+      <div class="row"><button class="btn sm pri" data-p="ok" data-id="${s.id}">${p.dir==='aan'?'Activeren':'Afschakelen'}</button><button class="btn sm" data-p="no" data-id="${s.id}">Negeren (30 min)</button><button class="btn sm" data-p="look" data-id="${s.id}">Bekijk meting</button></div></div>`; }).join('');
+}
+$('#props').addEventListener('click', e => {
+  const b = e.target.closest('button[data-p]'); if (!b) return; const id = b.dataset.id, p = S.props.find(x=>x.id===id); if (!p) return;
+  if (b.dataset.p==='ok'){ p.dir==='aan' ? activate(id,'operator (voorstel)') : deactivate(id,'operator (voorstel)'); }
+  if (b.dataset.p==='no'){ S.props = S.props.filter(x=>x.id!==id); S.snooze[id] = absMin()+30; S.cond[id] = {on:0,off:0}; log('alarm', `Voorstel ${scBy(id).naam} genegeerd voor 30 min`); renderProps(); renderScenarios(); }
+  if (b.dataset.p==='look'){ const [k,vid] = scBy(id).trigger.sensor.split(':'); if (k==='q'||k==='x') { select({k:'vri', id:vid}); map.flyTo(VBY[vid].ll, 16, {duration:.6}); } else if (k==='tr') select({k:'tr', id:vid}); else if (k==='ic') select({k:'corr', id:vid}); }
+});
+
+/* ---------- rechterpaneel ---------- */
+function setTab(t){ S.tab = t; document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected', b.dataset.t===t)); renderTab(true); }
+$('#tabs').addEventListener('click', e => { const b = e.target.closest('button[data-t]'); if (b) setTab(b.dataset.t); });
+function select(sel){ S.sel = sel; setTab('de'); paintMap(); }
+
+function alarms(){
+  const A = [];
+  VRI.forEach(v => v.takken.forEach(t => {
+    if (t.qm > 200 && !t.closed) A.push({sev:'crit', t:`Wachtrij ${nf(t.qm)} m`, m:`${v.id} · ${t.naam} (${t.dir})`, sel:{k:'vri', id:v.id}});
+    else if (t.x > .9 && !t.closed) A.push({sev:'warn', t:`Verzadigd ${nf(t.x*100)}%`, m:`${v.id} · ${t.naam} (${t.dir})`, sel:{k:'vri', id:v.id}});
+  }));
+  Object.values(S.incidents).forEach(i => A.push({sev:'crit', t:i.naam, m:`gemeld ${hhmm(i.since)} · capaciteit ${Math.round(i.capF*100)}%`, sel:{k:'corr', id:i.corr[0]}}));
+  TELRAAM.filter(t=>t.offline).forEach(t => A.push({sev:'info', t:`Telraam ${t.id} ${t.straat} zonder data`, m:`laatste meting ${t.offline} · wifi-verbinding nakijken`, sel:{k:'tr', id:t.id}}));
+  PARK.forEach(p => { if (p.bez > .92) A.push({sev:'warn', t:`${p.naam} bijna vol`, m:`${Math.round(p.cap*(1-p.bez))} plaatsen vrij`, sel:{k:'park', id:p.id}}); });
+  SC.forEach(s => { windowsToday(s).forEach(([a]) => { if (a > S.min && a - S.min <= 60 && !S.active.has(s.id)) A.push({sev:'info', t:`${s.naam} start om ${hhmm(a)}`, m:'gepland scenario', sel:null}); }); });
+  const o = {crit:0, warn:1, info:2}; return A.sort((a,b)=>o[a.sev]-o[b.sev]);
+}
+const SEV = {crit:'var(--crit)', warn:'var(--warn)', info:'var(--info)'};
+const LOGC = {scenario:'var(--accent)', alarm:'var(--warn)', vri:'var(--ok)', afsluiting:'var(--closed)', bord:'var(--mid)', app:'var(--info)', incident:'var(--crit)'};
+
+function renderOverview(){
+  const R = kpiRing(), inb = kpiInkomend(), fiets = TELRAAM.reduce((s,t)=>s+(t.offline?0:t.v.fiets),0);
+  const closed = CNAMES.filter(n=>corr[n].closed);
+  let maxq = {qm:0}; VRI.forEach(v=>v.takken.forEach(t=>{ if (!t.closed && t.qm>maxq.qm) maxq = {...t, vid:v.id}; }));
+  const A = alarms();
+  return `<div class="sec"><h3>Nu</h3><div class="kpis">
+    <div class="kpi"><span class="l">Inkomend verkeer</span><span class="v">${nf(inb)} <small>vtg/u</small></span>${spark(S.hist['k:in'])}<span class="s">7 invalswegen</span></div>
+    <div class="kpi"><span class="l">Reistijd R25 (7,5 km)</span><span class="v">${nf(R.tt,1)} <small>min</small></span>${spark(S.hist['k:ring'],{color:R.tt-R.ff>4?'var(--crit)':'var(--accent)'})}<span class="s">+${nf(Math.max(0,R.tt-R.ff),1)} min t.o.v. vrije doorstroming</span></div>
+    <div class="kpi"><span class="l">Langste wachtrij</span><span class="v">${nf(maxq.qm)} <small>m</small></span><span class="s">${maxq.vid ? esc(maxq.vid+' · '+maxq.naam) : '–'}</span></div>
+    <div class="kpi"><span class="l">Fietsers centrum</span><span class="v">${nf(fiets)} <small>/u</small></span>${spark(S.hist['k:fiets'],{color:'var(--ok)'})}<span class="s">${TELRAAM.filter(t=>!t.offline).length} telramen</span></div>
+    </div>
+    <div class="muted" style="font-size:12px">${S.active.size} actieve scenario's · ${closed.length ? `${closed.length} afgesloten: ${esc(closed.join(', '))}` : 'alle straten open'}</div></div>
+  <div class="sec"><h3>Meldingen</h3>${A.length ? A.map((a,i)=>`<div class="alarm" style="--sev:${SEV[a.sev]}"><i></i><div><b>${esc(a.t)}</b><div class="m">${esc(a.m)}</div></div>${a.sel?`<button class="btn sm" data-al="${i}">Toon</button>`:''}</div>`).join('') : '<p class="empty">Alles verloopt vlot.</p>'}</div>
+  <div class="sec"><h3>Logboek</h3><div class="log">${S.log.length ? S.log.slice(0,60).map(l=>`<div><span class="tm">${hhmm(l.t)}</span><span><span class="c" style="--lc:${LOGC[l.cat]||'var(--muted)'}">${l.cat}</span>${esc(l.tekst)}</span></div>`).join('') : '<p class="empty">Nog geen acties vandaag.</p>'}</div></div>`;
+}
+function vriDetail(v, dyn){
+  const P0 = PROG[v.prog]||PROG.Dal;
+  if (dyn) return `<div class="sec"><h3>Takken en lussen</h3><div style="overflow-x:auto"><table class="dt"><thead><tr><th>Tak</th><th class="r">Vraag</th><th class="r">Verz.</th><th class="r">Wachtrij</th><th class="r">L1</th><th class="r">L2</th></tr></thead><tbody>
+    ${v.takken.map(t=>`<tr><td>${esc(t.naam)} <span class="muted">${t.dir}</span>${t.closed?' <span class="tag">dicht</span>':''}</td><td class="r mono">${nf(t.d)}</td><td class="r mono" style="color:${losColor(t.x)}">${nf(t.x*100)}%</td><td class="r mono">${nf(t.qm)} m</td><td class="r mono">${nf(t.l1)}%</td><td class="r mono" style="${t.l2>60?'color:var(--crit);font-weight:700':''}">${nf(t.l2)}%</td></tr>`).join('')}
+    </tbody></table></div><p class="hint" style="margin:0">Vraag in vtg/u. L1 = stopstreeplus, L2 = lange lus op 80 m: bezet betekent dat de wachtrij tot daar reikt.</p></div>
+    <div class="sec"><h3>Wachtrij laatste 4 uur (m)</h3>${chart(v.takken.map((t,i)=>({l:`${t.naam} ${t.dir}`, c:['#1c4f9c','#df7a12','#1e9a52','#8a4fc4'][i%4], data:S.hist[`q:${v.id}:${t.dir}`]||[]})), {thr:200})}</div>
+    <div class="sec"><h3>Groenverdeling · cyclus ${P0.cycle ? P0.cycle+' s' : 'knipperlicht'}</h3><div class="split">${v.takken.map(t=>{ const g=t.hoofd?P0.hoofd:P0.zij, st=t.hoofd?0:(P0.hoofd+.05);
+      return `<div class="ln"><span>${esc(t.naam)} ${t.dir}</span><div class="tr">${P0.cycle?`<i style="left:${st*100}%;width:${g*100}%"></i><b style="left:${(st+g)*100}%;width:3%"></b>`:`<b style="left:0;width:100%;opacity:.8"></b>`}</div></div>`; }).join('')}</div></div>`;
+  return `<div class="sec"><div class="dhead"><div class="ic"><svg width="14" height="24" viewBox="0 0 14 24"><rect width="14" height="24" rx="3" fill="#1b222b"/><circle cx="7" cy="5" r="2.6" fill="#ff4b3e"/><circle cx="7" cy="12" r="2.6" fill="#ffbf2b"/><circle cx="7" cy="19" r="2.6" fill="#3fd47f"/></svg></div>
+    <div><h4>${v.id} · ${esc(v.naam)}</h4><div class="m">Verkeerslichten met lusdetectie · ${v.takken.length} takken</div></div></div>
+    <div class="field"><label for="vprog">Programma</label><select id="vprog">
+      <option value="">Volgen: ${esc(v.bron==='manueel'?'scenario of tijdsplan':v.bron)}</option>${PNAMES.map(p=>`<option ${S.vriManual[v.id]===p?'selected':''}>${p}</option>`).join('')}</select></div>
+    <p class="hint" id="vprogtxt" style="margin:0"></p></div><div id="dyn"></div>`;
+}
+function corrDetail(n, dyn){
+  const c = corr[n]; const tr = TELRAAM.find(t=>t.straat===n);
+  if (dyn) return `<div class="sec"><div class="kpis">
+      <div class="kpi"><span class="l">Intensiteit</span><span class="v">${c.closed?'–':nf(c.flow)} <small>vtg/u</small></span></div>
+      <div class="kpi"><span class="l">Drukte (I/C)</span><span class="v" style="color:${c.closed?'var(--closed)':losColor(c.ratio)}">${c.closed?'dicht':nf(c.ratio*100)+'%'}</span></div></div>
+      ${c.capF<1?`<p class="hint" style="margin:0;color:var(--crit)">Capaciteit verlaagd tot ${Math.round(c.capF*100)}% door incident.</p>`:''}</div>
+    <div class="sec"><h3>Drukte laatste 4 uur (%)</h3>${chart([{l:n, c:'#1c4f9c', data:S.hist['ic:'+n]||[]}], {thr:90})}</div>
+    ${tr?`<div class="sec"><p class="hint" style="margin:0">Deze straat heeft Telraam ${tr.id}. <button class="btn sm" data-goto="tr:${tr.id}">Open telraam</button></p></div>`:''}`;
+  const man = S.manualClosed.has(n) ? 'dicht' : S.manualOpen.has(n) ? 'open' : '';
+  return `<div class="sec"><div class="dhead"><div class="ic"><svg width="20" height="20" viewBox="0 0 20 20"><path d="M6 1 L4 19 M14 1 L16 19" stroke="currentColor" stroke-width="1.6"/><path d="M10 2v3M10 8v3M10 14v3" stroke="var(--mid)" stroke-width="1.6"/></svg></div>
+    <div><h4>${esc(n)}</h4><div class="m">${c.ref?esc(c.ref)+' · ':''}${({0:'autosnelweg',1:'hoofdweg',2:'hoofdweg',3:'verbindingsweg',4:'lokale straat'})[c.c]||'straat'} · ${nf(c.len/1000,1)} km in beeld · capaciteit ${nf(c.cap)} vtg/u</div></div></div>
+    <div class="field"><span class="lbl">Manuele bediening</span><div class="row" style="display:flex;gap:6px;flex-wrap:wrap">
+      <button class="btn sm ${c.closed?'':'danger'}" data-cl="close" ${man==='dicht'?'disabled':''}>Afsluiten</button>
+      <button class="btn sm" data-cl="open" ${!c.closed?'disabled':''}>Vrijgeven</button>
+      ${man?`<button class="btn sm" data-cl="reset">Volg scenario's</button>`:''}</div></div>
+    <p class="hint" style="margin:0">Een manuele afsluiting geldt bovenop de actieve scenario's. Doorgaand verkeer kiest dan zelf een andere route; in een scenario leg je de omleiding vooraf vast.</p></div><div id="dyn"></div>`;
+}
+function trDetail(t, dyn){
+  if (dyn){
+    if (t.offline) return `<div class="sec"><p class="hint" style="margin:0;color:var(--warn)">Geen recente data: laatste meting om ${t.offline}. Wellicht valt de wifi bij de bewoner weg.</p></div>`;
+    return `<div class="sec"><div class="kpis">
+      <div class="kpi"><span class="l">Auto's</span><span class="v">${nf(t.v.auto)} <small>/u</small></span></div>
+      <div class="kpi"><span class="l">Fietsers</span><span class="v">${nf(t.v.fiets)} <small>/u</small></span></div>
+      <div class="kpi"><span class="l">Voetgangers</span><span class="v">${nf(t.v.ped)} <small>/u</small></span></div>
+      <div class="kpi"><span class="l">V85</span><span class="v">${t.v.v85||'–'} <small>km/u</small></span><span class="s">zwaar verkeer ${nf(t.v.zwaar)}/u</span></div></div></div>
+      <div class="sec"><h3>Laatste 4 uur (per uur)</h3>${chart([{l:'auto',c:'#1c4f9c',data:S.hist[`tr:${t.id}:auto`]||[]},{l:'fiets',c:'#1e9a52',data:S.hist[`tr:${t.id}:fiets`]||[]},{l:'te voet',c:'#df7a12',data:S.hist[`tr:${t.id}:ped`]||[]}])}</div>`;
+  }
+  return `<div class="sec"><div class="dhead"><div class="ic" style="color:#1c4f9c;font:800 13px var(--f-mono)">${t.id}</div>
+    <div><h4>Telraam ${esc(t.straat)}</h4><div class="m">Telraam S2 aan een raam · telt auto, zwaar verkeer, fiets en voetganger, beide richtingen</div></div></div></div><div id="dyn"></div>`;
+}
+function parkDetail(p, dyn){
+  if (dyn) return `<div class="sec"><div class="kpis"><div class="kpi"><span class="l">Vrij</span><span class="v">${Math.round(p.cap*(1-p.bez))} <small>van ${p.cap}</small></span></div>
+    <div class="kpi"><span class="l">Bezetting</span><span class="v">${nf(p.bez*100)}%</span></div></div></div>
+    <div class="sec"><h3>Bezetting laatste 4 uur (%)</h3>${chart([{l:p.naam,c:'#1c4f9c',data:S.hist['p:'+p.id]||[]}],{thr:92})}</div>`;
+  return `<div class="sec"><div class="dhead"><div class="ic" style="background:#1c4f9c;color:#fff;font:800 15px var(--f-ui)">P</div><div><h4>${esc(p.naam)}</h4><div class="m">Telling via slagbomen · voedt de parkeerverwijzing op de borden</div></div></div></div><div id="dyn"></div>`;
+}
+function vmsEditor(b, E){
+  const cur = vmsText(b,E);
+  return `<div class="vmsrow" data-b="${b.id}">
+    <div class="h"><b>${b.id} · ${esc(b.naam)}</b><span class="src">${esc(cur.bron)}</span></div>
+    <div class="vms" aria-label="Huidige tekst bord ${b.id}">${cur.lines.map(l=>`<span>${esc((l||'').slice(0,17))}</span>`).join('')}</div>
+    <div class="grid3">${[0,1,2].map(i=>`<input class="mono" id="vms-${b.id}-${i}" maxlength="17" placeholder="regel ${i+1}" value="${esc((S.vmsManual[b.id]||[])[i]||'')}" aria-label="Bord ${b.id} regel ${i+1}" style="text-transform:uppercase;background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:5px 6px;min-width:0">`).join('')}</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn sm pri" data-vms="set" data-id="${b.id}">Tekst tonen</button>${S.vmsManual[b.id]?`<button class="btn sm" data-vms="clr" data-id="${b.id}">Terug naar automatisch</button>`:''}<button class="btn sm" data-vms="map" data-id="${b.id}">Op kaart</button></div></div>`;
+}
+let appDraft = {groepen:['bew_centrum'], titel:'', tekst:'', niveau:'info'};
+function renderApp(){
+  const n = appDraft.groepen.reduce((s,g)=>s+(GBY[g]?.n||0),0);
+  return `<div class="sec"><h3>Nieuw bericht</h3>
+    <div class="field"><span class="lbl">Doelgroepen</span><div class="chips" id="apg">${GROEPEN.map(g=>`<label><input type="checkbox" value="${g.id}" ${appDraft.groepen.includes(g.id)?'checked':''}>${esc(g.naam)} <span class="muted mono">${nf(g.n)}</span></label>`).join('')}</div></div>
+    <div class="field"><label for="apn">Soort</label><select id="apn"><option value="info" ${appDraft.niveau==='info'?'selected':''}>Info</option><option value="hinder" ${appDraft.niveau==='hinder'?'selected':''}>Hinder</option><option value="dringend" ${appDraft.niveau==='dringend'?'selected':''}>Dringend</option></select></div>
+    <div class="field"><label for="apt">Titel</label><input id="apt" maxlength="60" value="${esc(appDraft.titel)}" placeholder="bv. Markt: Grote Markt autovrij"></div>
+    <div class="field"><label for="apx">Bericht</label><textarea id="apx" maxlength="280" placeholder="Wat verandert er, waar, tot wanneer, en wat kan de lezer doen?">${esc(appDraft.tekst)}</textarea></div>
+    <div class="phone"><div class="notif"><div class="a"><span>Aarschot Mobiel · ${esc(appDraft.niveau)}</span><span>nu</span></div><b id="pvt">${esc(appDraft.titel||'Titel van het bericht')}</b><p id="pvx">${esc(appDraft.tekst||'Tekst van het bericht verschijnt hier.')}</p></div></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span class="muted" id="apcount">${nf(n)} toestellen</span><button class="btn pri" id="apsend">Verstuur</button></div>
+    <p class="hint" style="margin:0">Demo: berichten worden enkel in het logboek bewaard.</p></div>
+  <div class="sec"><h3>Verzonden vandaag</h3>${S.sent.length ? S.sent.map(s=>`<div class="sent"><div><b>${esc(s.titel)}</b> <span class="muted mono">${hhmm(s.t)}</span></div><span class="muted">${esc(s.groepen.map(g=>GBY[g]?.naam).join(', '))} · ${nf(s.n)} toestellen${s.bron?' · '+esc(s.bron):''}</span></div>`).join('') : '<p class="empty">Nog geen berichten verstuurd.</p>'}</div>`;
+}
+
+function renderTab(full){
+  const body = $('#tabbody'), E = effective();
+  if (S.tab==='ov'){ body.innerHTML = renderOverview(); return; }
+  if (S.tab==='bo'){
+    if (full || !body.querySelector('.vmsrow')) body.innerHTML = `<div class="sec"><h3>Dynamische borden</h3><p class="hint" style="margin:0">Vijf borden aan de invalswegen. Een manuele tekst gaat voor op scenario's en parkeerverwijzing. 17 tekens per regel.</p></div><div class="sec">${VMS.map(b=>vmsEditor(b,E)).join('')}</div>`;
+    else VMS.forEach(b => { const row = body.querySelector(`.vmsrow[data-b="${b.id}"]`); if (!row) return; const cur = vmsText(b,E);
+      row.querySelector('.vms').innerHTML = cur.lines.map(l=>`<span>${esc((l||'').slice(0,17))}</span>`).join(''); row.querySelector('.src').textContent = cur.bron; });
+    return;
+  }
+  if (S.tab==='ap'){ if (full) body.innerHTML = renderApp(); else { const ls = body.querySelectorAll('.sec')[1]; if (ls && S.sent.length !== +body.dataset.ns) { body.innerHTML = renderApp(); } } body.dataset.ns = S.sent.length; return; }
+  if (S.tab==='de'){
+    const s = S.sel;
+    if (!s){ body.innerHTML = `<div class="sec"><h3>Detail</h3><p class="hint" style="margin:0">Klik op de kaart op een kruispunt (K01–K09), een telraam (T1–T7), een bord (B1–B5), een parking of een straat. Hier verschijnen de metingen en de bediening.</p></div>`; return; }
+    const key = s.k+':'+s.id;
+    if (full || body.dataset.key !== key){
+      body.dataset.key = key;
+      body.innerHTML = s.k==='vri' ? vriDetail(VBY[s.id]) : s.k==='corr' ? corrDetail(s.id) : s.k==='tr' ? trDetail(TBY[s.id]) : s.k==='park' ? parkDetail(PARK.find(p=>p.id===s.id)) : `<div class="sec">${vmsEditor(VMSBY[s.id],E)}</div>`;
+    }
+    const dyn = body.querySelector('#dyn');
+    if (dyn) dyn.innerHTML = s.k==='vri' ? vriDetail(VBY[s.id], true) : s.k==='corr' ? corrDetail(s.id, true) : s.k==='tr' ? trDetail(TBY[s.id], true) : s.k==='park' ? parkDetail(PARK.find(p=>p.id===s.id), true) : '';
+    if (s.k==='vri'){ const v = VBY[s.id]; const t = body.querySelector('#vprogtxt'); if (t) t.textContent = `Nu: ${v.prog} (${PROG[v.prog]?.uitleg||''}) · bron: ${v.bron}`; }
+    if (s.k==='vms'){ const b = VMSBY[s.id], cur = vmsText(b,E), row = body.querySelector('.vmsrow'); if (row){ row.querySelector('.vms').innerHTML = cur.lines.map(l=>`<span>${esc((l||'').slice(0,17))}</span>`).join(''); row.querySelector('.src').textContent = cur.bron; } }
+  }
+}
+$('#tabbody').addEventListener('pointerdown', e => {
+  const al = e.target.closest('[data-al]'); if (al){ const a = alarms()[+al.dataset.al]; if (a?.sel){ select(a.sel); const ll = a.sel.k==='vri'?VBY[a.sel.id].ll : a.sel.k==='tr'?TBY[a.sel.id].ll : a.sel.k==='park'?PARK.find(p=>p.id===a.sel.id).ll : a.sel.k==='corr'?pointOn(corr[a.sel.id].lines,.5):null; if (ll) map.flyTo(ll, 16, {duration:.6}); } } });
+$('#tabbody').addEventListener('click', e => {
+  const cl = e.target.closest('[data-cl]'); if (cl && S.sel?.k==='corr'){ const n = S.sel.id;
+    if (cl.dataset.cl==='close'){ S.manualOpen.delete(n); S.manualClosed.add(n); log('afsluiting', `${n} manueel afgesloten`); toast(`${n} afgesloten`); }
+    if (cl.dataset.cl==='open'){ S.manualClosed.delete(n); S.manualOpen.add(n); log('afsluiting', `${n} manueel vrijgegeven`); toast(`${n} vrijgegeven`); }
+    if (cl.dataset.cl==='reset'){ S.manualClosed.delete(n); S.manualOpen.delete(n); log('afsluiting', `${n} volgt opnieuw de scenario's`); }
+    step(0); paintAll(true); return; }
+  const go = e.target.closest('[data-goto]'); if (go){ const [k,id] = go.dataset.goto.split(':'); select({k, id}); return; }
+  const vm = e.target.closest('[data-vms]'); if (vm){ const id = vm.dataset.id;
+    if (vm.dataset.vms==='set'){ const L0 = [0,1,2].map(i => ($('#vms-'+id+'-'+i)?.value||'').toUpperCase().slice(0,17)); if (L0.some(Boolean)){ S.vmsManual[id] = L0; log('bord', `Bord ${id}: ${L0.filter(Boolean).join(' / ')}`); toast(`Bord ${id} aangepast`); } }
+    if (vm.dataset.vms==='clr'){ delete S.vmsManual[id]; log('bord', `Bord ${id} terug naar automatisch`); }
+    if (vm.dataset.vms==='map'){ map.flyTo(VMSBY[id].ll, 16, {duration:.6}); select({k:'vms', id}); return; }
+    paintMap(); renderTab(true); return; }
+  if (e.target.id==='apsend'){
+    if (!appDraft.groepen.length || !appDraft.titel.trim() || !appDraft.tekst.trim()){ toast('Kies minstens één doelgroep en vul titel en bericht in.'); return; }
+    sendApp(appDraft.groepen, appDraft.titel.trim(), appDraft.tekst.trim(), appDraft.niveau, 'manueel');
+    toast(`Verzonden naar ${nf(appDraft.groepen.reduce((s,g)=>s+(GBY[g]?.n||0),0))} toestellen`);
+    appDraft = {groepen:appDraft.groepen, titel:'', tekst:'', niveau:'info'}; renderTab(true); }
+});
+$('#tabbody').addEventListener('input', e => {
+  if (e.target.closest('#apg')) { appDraft.groepen = [...document.querySelectorAll('#apg input:checked')].map(i=>i.value); $('#apcount').textContent = nf(appDraft.groepen.reduce((s,g)=>s+(GBY[g]?.n||0),0)) + ' toestellen'; }
+  if (e.target.id==='apt'){ appDraft.titel = e.target.value; $('#pvt').textContent = e.target.value || 'Titel van het bericht'; }
+  if (e.target.id==='apx'){ appDraft.tekst = e.target.value; $('#pvx').textContent = e.target.value || 'Tekst van het bericht verschijnt hier.'; }
+});
+$('#tabbody').addEventListener('change', e => {
+  if (e.target.id==='apn'){ appDraft.niveau = e.target.value; renderTab(true); }
+  if (e.target.id==='vprog' && S.sel?.k==='vri'){ const id = S.sel.id, p = e.target.value;
+    if (p){ S.vriManual[id] = p; log('vri', `${id}: programma ${p} (manueel)`); toast(`${id}: ${p}`); } else { delete S.vriManual[id]; log('vri', `${id}: volgt opnieuw scenario/tijdsplan`); }
+    step(0); paintAll(); renderTab(true); }
+});
+
+/* ---------- tijdlijn ---------- */
+function renderTimeline(){
+  const w = 1000, x = m => m/1440*w; let g = '';
+  for (let h=0; h<=24; h+=3) g += `<line x1="${x(h*60)}" x2="${x(h*60)}" y1="0" y2="52" stroke="var(--line)" stroke-width="1" vector-effect="non-scaling-stroke"/><text x="${clamp(x(h*60),8,992)}" y="62" font-size="9" text-anchor="middle" fill="var(--muted)" font-family="var(--f-mono)">${String(h).padStart(2,'0')}u</text>`;
+  const rows = SC.filter(s => windowsToday(s).length || S.intervals.some(i=>i.id===s.id && i.d===iso(S.date)));
+  const rh = Math.min(12, 50/Math.max(1,rows.length));
+  rows.forEach((s,ri) => { const k = (TYPES[s.type]||TYPES.dagelijks).k, y = 1 + ri*rh;
+    windowsToday(s).forEach(([a,b]) => g += `<rect x="${x(a)}" y="${y}" width="${Math.max(2,x(b)-x(a))}" height="${rh-2}" fill="${k}" fill-opacity=".18" stroke="${k}" stroke-opacity=".5" stroke-dasharray="3 2" vector-effect="non-scaling-stroke"><title>${esc(s.naam)} gepland ${hhmm(a)}–${hhmm(b)}</title></rect>`);
+    S.intervals.filter(i=>i.id===s.id && i.d===iso(S.date)).forEach(i => { const b = i.b ?? S.min;
+      g += `<rect x="${x(i.a)}" y="${y+1}" width="${Math.max(2,x(b)-x(i.a))}" height="${rh-4}" fill="${k}" rx="1"><title>${esc(s.naam)} actief ${hhmm(i.a)}–${i.b==null?'nu':hhmm(i.b)}</title></rect>`; });
+    g += `<text x="${Math.min(x((windowsToday(s)[0]||[S.intervals.find(i=>i.id===s.id)?.a||0])[0])+3, 900)}" y="${y+rh-3.5}" font-size="${Math.min(9,rh-2)}" fill="var(--fg)" font-family="var(--f-ui)" font-weight="700">${esc(s.naam)}</text>`;
+  });
+  if (!rows.length) g += `<text x="500" y="28" text-anchor="middle" font-size="11" fill="var(--muted)" font-family="var(--f-ui)">Vandaag staan er geen scenario's gepland. Automatische scenario's bewaken de metingen.</text>`;
+  g += `<line x1="${x(S.min)}" x2="${x(S.min)}" y1="0" y2="54" stroke="var(--crit)" stroke-width="2" vector-effect="non-scaling-stroke"/>`;
+  $('#tl').innerHTML = g; $('#tlnow').textContent = hhmm(S.min);
+}
+
+/* ---------- scenario-editor ---------- */
+function openBuilder(id){
+  const base = id ? JSON.parse(JSON.stringify(scBy(id))) : {id:null, naam:'', type:'evenement', beschrijving:'', trigger:{mode:'manueel'}, acties:{}};
+  const a = base.acties, t = base.trigger;
+  const ck = (arr, n) => (arr||[]).includes(n) ? 'checked' : '';
+  const sOpts = SENS.map(s=>`<option value="${s.key}" ${t.sensor===s.key?'selected':''}>${esc(s.label)} (${s.unit})</option>`).join('');
+  $('#modal').innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="mbt"><form class="box" id="bform">
+    <div class="pane-h"><h2 id="mbt">${id?'Scenario bewerken':'Nieuw scenario'}</h2><button type="button" class="btn sm" data-x>Sluiten</button></div>
+    <div class="body">
+      <div class="grid2"><div class="field"><label for="b-naam">Naam</label><input id="b-naam" required value="${esc(base.naam)}" placeholder="bv. Jaarmarkt Grote Markt"></div>
+      <div class="field"><label for="b-type">Soort</label><select id="b-type">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}" ${base.type===k?'selected':''}>${v.l}</option>`).join('')}</select></div></div>
+      <div class="field"><label for="b-besch">Omschrijving</label><input id="b-besch" value="${esc(base.beschrijving)}" placeholder="Wat gebeurt er en waarom"></div>
+      <fieldset class="fs"><legend>Wanneer schakelt het</legend>
+        <div class="chips">${[['manueel','Manueel'],['gepland','Gepland'],['auto','Op basis van metingen']].map(([k,l])=>`<label><input type="radio" name="b-mode" value="${k}" ${t.mode===k?'checked':''}>${l}</label>`).join('')}</div>
+        <div id="b-gepland" class="grid2" ${t.mode==='gepland'?'':'hidden'}>
+          <div class="field"><label for="b-van">Van (datum)</label><input type="date" id="b-van" value="${t.van||'2026-12-18'}"></div>
+          <div class="field"><label for="b-tot">Tot en met</label><input type="date" id="b-tot" value="${t.tot||'2026-12-20'}"></div>
+          <div class="field"><label for="b-uv">Dagelijks vanaf</label><input type="time" id="b-uv" value="${t.tijden?.[0]?.[0]||'00:00'}"></div>
+          <div class="field"><label for="b-ut">tot</label><input type="time" id="b-ut" value="${t.tijden?.[0]?.[1]||'23:59'}"></div></div>
+        <div id="b-auto" ${t.mode==='auto'?'':'hidden'} style="display:grid;gap:8px">
+          <div class="field"><label for="b-sens">Meting</label><select id="b-sens">${sOpts}</select></div>
+          <div class="grid3"><div class="field"><label for="b-op">Voorwaarde</label><select id="b-op"><option ${t.op!=='<'?'selected':''}>&gt;</option><option ${t.op==='<'?'selected':''}>&lt;</option></select></div>
+            <div class="field"><label for="b-w">Drempel</label><input type="number" id="b-w" value="${t.waarde??200}"></div>
+            <div class="field"><label for="b-d">Gedurende (min)</label><input type="number" id="b-d" min="1" value="${t.duur??5}"></div></div>
+          <div class="grid2"><div class="field"><label for="b-tw">Terugschakelen onder</label><input type="number" id="b-tw" value="${t.terug??100}"></div>
+            <div class="field"><label for="b-td">gedurende (min)</label><input type="number" id="b-td" min="1" value="${t.terugDuur??10}"></div></div></div>
+      </fieldset>
+      <fieldset class="fs"><legend>Straten</legend>
+        <div class="field"><span class="lbl">Afsluiten</span><div class="cklist chips" id="b-afs">${CNAMES.map(n=>`<label><input type="checkbox" value="${esc(n)}" ${ck(a.afsluiten,n)}>${esc(n)}</label>`).join('')}</div></div>
+        <div class="field"><span class="lbl">Omleiden via</span><div class="cklist chips" id="b-oml">${CNAMES.filter(n=>corr[n].c<=3).map(n=>`<label><input type="checkbox" value="${esc(n)}" ${Object.keys(a.omleiding||{}).includes(n)?'checked':''}>${esc(n)}</label>`).join('')}</div></div>
+      </fieldset>
+      <fieldset class="fs"><legend>Verkeerslichten</legend><div class="vrigrid">${VRI.map(v=>`<label title="${esc(v.naam)}"><b class="mono">${v.id}</b><select id="b-vri-${v.id}"><option value="">tijdsplan</option>${PNAMES.map(p=>`<option ${a.vri?.[v.id]===p?'selected':''}>${p}</option>`).join('')}</select></label>`).join('')}</div></fieldset>
+      <fieldset class="fs"><legend>Borden</legend>${VMS.map(b=>`<div class="field"><span class="lbl">${b.id} · ${esc(b.naam)}</span><div class="grid3">${[0,1,2].map(i=>`<input class="mono" id="b-vms-${b.id}-${i}" maxlength="17" style="text-transform:uppercase" value="${esc(a.vms?.[b.id]?.[i]||'')}" aria-label="${b.id} regel ${i+1}">`).join('')}</div></div>`).join('')}</fieldset>
+      <fieldset class="fs"><legend>Appbericht bij activatie</legend>
+        <div class="chips" id="b-gr">${GROEPEN.map(g=>`<label><input type="checkbox" value="${g.id}" ${ck(a.app?.groepen,g.id)}>${esc(g.naam)}</label>`).join('')}</div>
+        <div class="field"><label for="b-at">Titel</label><input id="b-at" value="${esc(a.app?.titel||'')}"></div>
+        <div class="field"><label for="b-ax">Bericht</label><textarea id="b-ax">${esc(a.app?.tekst||'')}</textarea></div></fieldset>
+    </div>
+    <div class="foot">${id && !DEFAULT_SC.some(d=>d.id===id)?`<button type="button" class="btn danger" data-del style="margin-right:auto">Verwijderen</button>`:''}${id && DEFAULT_SC.some(d=>d.id===id)?`<button type="button" class="btn" data-reset style="margin-right:auto">Standaard herstellen</button>`:''}<button type="button" class="btn" data-x>Annuleren</button><button class="btn pri" type="submit">Bewaren</button></div>
+  </form></div>`;
+  const f = $('#bform');
+  f.addEventListener('change', e => { if (e.target.name==='b-mode'){ $('#b-gepland').hidden = e.target.value!=='gepland'; $('#b-auto').hidden = e.target.value!=='auto'; } });
+  f.addEventListener('click', e => {
+    if (e.target.closest('[data-x]')) $('#modal').innerHTML = '';
+    if (e.target.closest('[data-del]')){ if (S.active.has(id)) deactivate(id,'operator'); SC = SC.filter(s=>s.id!==id); store.set('scenarios', SC); $('#modal').innerHTML=''; renderScenarios(true); }
+    if (e.target.closest('[data-reset]')){ const d = JSON.parse(JSON.stringify(DEFAULT_SC.find(x=>x.id===id))); SC = SC.map(s=>s.id===id?d:s); store.set('scenarios', SC); $('#modal').innerHTML=''; renderScenarios(true); }
+  });
+  f.addEventListener('submit', e => { e.preventDefault();
+    const mode = f.querySelector('[name="b-mode"]:checked').value;
+    const trig = mode==='manueel' ? {mode} : mode==='gepland' ? {mode, van:$('#b-van').value, tot:$('#b-tot').value, tijden:[[$('#b-uv').value||'00:00', ($('#b-ut').value==='23:59'?'24:00':$('#b-ut').value)||'24:00']]}
+      : {mode, sensor:$('#b-sens').value, op:$('#b-op').value==='<'?'<':'>', waarde:+$('#b-w').value, duur:+$('#b-d').value||1, terug:+$('#b-tw').value, terugDuur:+$('#b-td').value||1};
+    const afs = [...f.querySelectorAll('#b-afs input:checked')].map(i=>i.value);
+    const oml = Object.fromEntries([...f.querySelectorAll('#b-oml input:checked')].map(i=>[i.value, 1]));
+    const vri = Object.fromEntries(VRI.map(v=>[v.id, $('#b-vri-'+v.id).value]).filter(([,p])=>p));
+    const vms = Object.fromEntries(VMS.map(b=>[b.id, [0,1,2].map(i=>$(`#b-vms-${b.id}-${i}`).value.toUpperCase())]).filter(([,l])=>l.some(Boolean)));
+    const gr = [...f.querySelectorAll('#b-gr input:checked')].map(i=>i.value);
+    const keep = id ? scBy(id).acties : {};
+    const acties = {...(keep.mult?{mult:keep.mult}:{}), ...(keep.ped?{ped:keep.ped}:{}), ...(keep.verschuif?{verschuif:keep.verschuif}:{}), ...(keep.vriAlle?{vriAlle:keep.vriAlle, vriNacht:keep.vriNacht}:{}),
+      afsluiten:afs, omleiding:oml, vri, vms, ...(gr.length?{app:{groepen:gr, titel:$('#b-at').value||$('#b-naam').value, tekst:$('#b-ax').value}}:{})};
+    const sc = {id: id || 'u'+Date.now().toString(36), naam:$('#b-naam').value.trim()||'Naamloos scenario', type:$('#b-type').value, beschrijving:$('#b-besch').value, trigger:trig, acties};
+    if (id) SC = SC.map(s=>s.id===id?sc:s); else SC.push(sc);
+    store.set('scenarios', SC); log('scenario', `Scenario "${sc.naam}" ${id?'aangepast':'aangemaakt'}`);
+    $('#modal').innerHTML = ''; renderScenarios(true); paintAll(); toast(`Scenario "${sc.naam}" bewaard`);
+  });
+  setTimeout(()=>$('#b-naam')?.focus(), 30);
+}
+$('#newsc').addEventListener('click', ()=>openBuilder(null));
+document.addEventListener('keydown', e => { if (e.key==='Escape' && $('#modal').innerHTML) $('#modal').innerHTML=''; });
+
+/* ================= Klok en bediening ================= */
+function paintClock(){
+  $('#clk').textContent = hhmm(S.min);
+  $('#dte').textContent = S.date.toLocaleDateString('nl-BE', {weekday:'long', day:'numeric', month:'long', year:'numeric'});
+  const dt = dagtype(S.date); $('#dtype').innerHTML = `<span class="dot" style="color:${dt==='feestdag'?'var(--crit)':dt==='werkdag'?'var(--ok)':'var(--info)'}"></span>${DTL[dt]}${vakantie(S.date)?' · schoolvakantie':''}`;
+}
+function paintAll(full){ paintClock(); paintMap(); renderTab(!!full); renderTimeline(); }
+$('#speed').addEventListener('click', e => { const b = e.target.closest('button[data-s]'); if (!b) return; S.speed = +b.dataset.s;
+  document.querySelectorAll('#speed button').forEach(x=>x.setAttribute('aria-pressed', x===b)); });
+$('#automode').checked = S.auto;
+const modeTxt = () => $('#modetxt').textContent = S.auto ? 'Aan: scenario’s met een drempel schakelen zelf aan en af. Elke schakeling komt in het logboek.' : 'Uit: bij een drempel krijgt de operator een voorstel en beslist zelf.';
+modeTxt();
+$('#automode').addEventListener('change', e => { S.auto = e.target.checked; store.set('auto', S.auto); modeTxt(); log('scenario', `Automatisch schakelen ${S.auto?'aan':'uit'}`); });
+const INC = { oost:{naam:'Ongeval R25 Oostelijke Ring', corr:['Oostelijke Ring'], capF:.35}, n10:{naam:'Pechverhelping N10 Liersesteenweg', corr:['Liersesteenweg','Ter Heidelaan'], capF:.45} };
+$('#inc').addEventListener('change', e => { const v = e.target.value; e.target.value = '';
+  if (v==='stop'){ S.incidents = {}; log('incident','Alle incidenten opgeheven'); toast('Incidenten opgeheven'); }
+  else if (INC[v]){ S.incidents[v] = {...INC[v], since:S.min}; log('incident', `${INC[v].naam} gemeld (capaciteit ${Math.round(INC[v].capF*100)}%)`); toast(INC[v].naam); }
+  step(0); paintAll(); });
+function startDay(ds, tm){
+  const [y,m,d] = ds.split('-').map(Number); S.date = new Date(y,m-1,d);
+  S.active.clear(); S.cond = {}; S.snooze = {}; S.suppress = {}; S.props = []; S.intervals = []; S.hist = {}; S.lastHist = -1; S.log = []; S.sent = []; S.incidents = {};
+  S.manualClosed.clear(); S.manualOpen.clear(); S.vriManual = {}; S.vmsManual = {};
+  VRI.forEach(v=>v.takken.forEach(t=>t.q=0));
+  const target = toMin(tm); S.min = Math.max(0, target - 240);
+  const quiet = S.auto; S.auto = true;                // voorgeschiedenis: automatische scenario's schakelen zelf
+  while (S.min < target){ step(1); evaluate(1); record(); S.min += 1; }
+  S.auto = quiet; S.props = [];
+  log('scenario', `Dag geopend: ${S.date.toLocaleDateString('nl-BE',{weekday:'long', day:'numeric', month:'long'})}`);
+  renderScenarios(true); renderProps(); paintAll(true);
+}
+$('#dag').addEventListener('change', e => { const [d,t] = e.target.value.split('|'); startDay(d,t); });
+
+/* hoofdlus */
+let last = performance.now(), acc = 0, lastPaint = 0;
+function loop(now){
+  const dtR = Math.min(5, (now-last)/1000); last = now;
+  if (S.speed>0){
+    acc += dtR * S.speed / 60;                          // gesimuleerde minuten
+    while (acc >= .25){ const d = Math.min(acc, 1); step(d); evaluate(d); S.min += d; acc -= d;
+      if (S.min >= 1440){ S.min -= 1440; S.date = new Date(S.date.getFullYear(), S.date.getMonth(), S.date.getDate()+1); S.intervals = S.intervals.filter(i=>i.b===null).map(i=>({...i, d:iso(S.date), a:0})); paintClock(); }
+      record(); }
+  }
+  if (now - lastPaint > (S.speed>=60 ? 500 : 1000)){ lastPaint = now; paintClock(); paintMap(); renderTab(false); renderTimeline(); renderScenarios(); const na = alarms().filter(a=>a.sev!=='info').length; $('#nal').hidden = !na; $('#nal').textContent = na; }
+}
+startDay('2026-12-01','07:10');
+setInterval(() => loop(performance.now()), 100);
+setTimeout(()=>map.invalidateSize(), 200);
+window.addEventListener('resize', ()=>map.invalidateSize());
+})();
+</script>
+
+</html>

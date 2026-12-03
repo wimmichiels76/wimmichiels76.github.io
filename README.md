@@ -5,6 +5,8 @@ Kleine verkeers- en mobiliteitstools die volledig in de browser draaien: https:/
 | Pad | Tool |
 |---|---|
 | `openlr-werkmelding/` | Werken in mijn straat: meldingen met OpenLR (binair v3) en DATEX II v3. Encoder/decoder in `openlr.js`. Gegenereerd met `_bouw/naar_github.py` uit de R&D-map. |
+| `verkeerscentrum/` | Online verkeerscentrum (dashboard) en `app.html` (bewonersapp), demo Aarschot. Export met `R&D/naar_github.py`. |
+| `hinderbeheer/` | Beheer wegenwerken en evenementen, demo Aarschot. Export met `R&D/naar_github.py`. |
 | `tools/kilometre-statistics.html` | Kilometerstatistieken uit een ANYWAYS-rapportexport |
 | `tools/masterplan-designer.html` | Masterplan Designer |
 | `tools/isochrones.html` | Vergelijkende isochronen op een ANYWAYS-netwerkexport |

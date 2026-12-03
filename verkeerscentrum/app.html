@@ -1,0 +1,934 @@
+<!doctype html>
+<html lang="nl">
+<meta charset="utf-8">
+<style>/* basis die een artifact zelf toevoegt */:root{color-scheme:light}body{margin:0;font:14px/1.4 system-ui,-apple-system,'Segoe UI',sans-serif}img{max-width:100%}[hidden]{display:none!important}.leaflet-container img.leaflet-tile{max-width:none!important;max-height:none!important}</style>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bereikbaar Aarschot</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700;800&family=Overpass+Mono:wght@400;600;700&display=swap">
+<style>
+/* Demo-app bij het verkeerscentrum: regiepaneel links, telefoon rechts. Zelfde tokens als het dashboard. */
+:root{
+  --bg:#e9edf1; --panel:#ffffff; --panel2:#f4f6f8; --line:#d3dae2; --fg:#15202b; --muted:#5a6775;
+  --accent:#1c4f9c; --accent-fg:#ffffff; --accent-soft:#dfe8f6;
+  --ok:#1e9a52; --mid:#b98a00; --warn:#df7a12; --crit:#cf3329; --info:#3a6fb8;
+  --frame:#10161d; --map-filter:none; --shadow:0 1px 2px rgba(20,32,48,.07),0 6px 18px rgba(20,32,48,.06);
+  --f-ui:'Overpass',system-ui,'Segoe UI',sans-serif; --f-mono:'Overpass Mono',ui-monospace,Consolas,monospace;
+  --r:12px; color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0d1218; --panel:#151c24; --panel2:#1b232d; --line:#2a3543; --fg:#e3e8ee; --muted:#8c99a8;
+  --accent:#6b9be6; --accent-fg:#0a1220; --accent-soft:#1e2c43;
+  --ok:#3fc47d; --mid:#e0c442; --warn:#f3973c; --crit:#ff5c50; --info:#77a6ec; --frame:#000;
+  --map-filter:invert(1) hue-rotate(180deg) brightness(.8) contrast(.86) saturate(.5);
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 6px 18px rgba(0,0,0,.25); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0d1218; --panel:#151c24; --panel2:#1b232d; --line:#2a3543; --fg:#e3e8ee; --muted:#8c99a8;
+  --accent:#6b9be6; --accent-fg:#0a1220; --accent-soft:#1e2c43;
+  --ok:#3fc47d; --mid:#e0c442; --warn:#f3973c; --crit:#ff5c50; --info:#77a6ec; --frame:#000;
+  --map-filter:invert(1) hue-rotate(180deg) brightness(.8) contrast(.86) saturate(.5);
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 6px 18px rgba(0,0,0,.25); color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 var(--f-ui)}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.wrap{min-height:100vh;display:flex;gap:40px;justify-content:center;align-items:center;padding:20px}
+
+/* ---------- regiepaneel ---------- */
+.regie{width:340px;flex:none;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:18px}
+.regie summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px}
+.regie summary::-webkit-details-marker{display:none}
+.rg-h{font-weight:800;font-size:18px}
+.tag{font:700 10px/1 var(--f-mono);text-transform:uppercase;letter-spacing:.08em;background:var(--accent-soft);color:var(--accent);padding:4px 6px;border-radius:4px}
+.rg-sum{margin-left:auto;font:600 12px var(--f-mono);color:var(--muted)}
+.lead{color:var(--muted);font-size:13.5px;margin:10px 0 14px}
+.grp{margin-bottom:14px}
+.grp>label{display:block;font:700 11px var(--f-mono);text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:6px}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel2)}
+.seg button{flex:1;border:0;background:none;padding:8px 6px;font-weight:700;font-size:13px;color:var(--muted)}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg)}
+.sel{width:100%;margin-top:8px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.clockrow{display:flex;align-items:center;gap:10px;margin-top:8px}
+.clk{display:flex;flex-direction:column;line-height:1.1}
+.clk span{font-size:12px;color:var(--muted)}
+.clk b{font:700 24px var(--f-mono)}
+.clockrow .seg{margin-left:auto;flex:none}
+.clockrow .seg button{padding:6px 9px;font:700 12px var(--f-mono)}
+.hint{background:var(--panel2);border-left:3px solid var(--accent);border-radius:6px;padding:10px 12px;font-size:13.5px}
+.hint b{display:block;margin-bottom:2px}
+.rfoot{margin-top:14px;font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:8px}
+.rfoot .row{display:flex;gap:8px;flex-wrap:wrap}
+.lnk{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:6px 10px;font-weight:700;font-size:12.5px;color:var(--fg);text-decoration:none}
+.rfoot p{margin:0}
+
+/* ---------- telefoon ---------- */
+.stage{flex:none}
+.phone{width:390px;height:min(844px,calc(100vh - 40px));min-height:640px;border:11px solid var(--frame);border-radius:48px;background:var(--bg);
+  overflow:hidden;position:relative;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(10,20,30,.25)}
+.sb{height:34px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:4px 26px 0;font:700 14px var(--f-mono);background:var(--panel)}
+.sb .r{display:flex;gap:6px;align-items:center}
+.sb .r i{display:block;width:22px;height:11px;border:1.5px solid currentColor;border-radius:3px;position:relative}
+.sb .r i::after{content:'';position:absolute;inset:1.5px 5px 1.5px 1.5px;background:currentColor;border-radius:1px}
+.hdr{flex:none;display:flex;align-items:center;gap:10px;padding:8px 16px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
+.hdr .who{min-width:0;flex:1;border:0;background:none;text-align:left;padding:0}
+.hdr .k{font:700 10.5px var(--f-mono);text-transform:uppercase;letter-spacing:.08em;color:var(--accent)}
+.hdr h1{margin:0;font-size:18px;line-height:1.2;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hdr h1::after{content:' ▾';font-size:12px;color:var(--muted)}
+.logo{width:34px;height:34px;border-radius:9px;background:var(--accent);color:var(--accent-fg);display:grid;place-items:center;flex:none}
+.logo svg{width:20px;height:20px}
+.layer{flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch}
+#view{padding:14px 14px 20px}
+#kaartView{position:relative;overflow:hidden}
+#kmap,#mmap{position:absolute;inset:0;background:#f2f2f2}
+:root[data-theme="dark"] #kmap,:root[data-theme="dark"] #mmap{background:#1a1f25}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) #kmap,:root:not([data-theme="light"]) #mmap{background:#1a1f25}}
+.tabbar{flex:none;display:flex;background:var(--panel);border-top:1px solid var(--line);padding:6px 4px 14px}
+.tabbar button{flex:1;border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;font-weight:700;color:var(--muted);position:relative;padding:4px 0}
+.tabbar svg{width:24px;height:24px}
+.tabbar button[aria-current="page"]{color:var(--accent)}
+.tabbar .bdg{position:absolute;top:0;left:calc(50% + 6px);background:var(--crit);color:#fff;font:700 10px/16px var(--f-mono);min-width:16px;height:16px;border-radius:8px;padding:0 4px}
+.tabbar .meld svg{color:var(--crit)}
+svg.ic{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+/* push */
+.push{position:absolute;left:10px;right:10px;top:40px;z-index:3000;background:color-mix(in srgb,var(--panel) 94%,transparent);backdrop-filter:blur(10px);
+  border:1px solid var(--line);border-radius:16px;padding:10px 12px;box-shadow:0 10px 30px rgba(0,0,0,.25);display:flex;gap:10px;cursor:pointer;animation:drop .35s ease-out}
+.push .logo{width:30px;height:30px;border-radius:8px}
+.push .pk{font:700 10.5px var(--f-mono);color:var(--muted);display:flex;justify-content:space-between}
+.push b{display:block;font-size:14px;line-height:1.25}
+.push p{margin:2px 0 0;font-size:13px;line-height:1.3;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+@keyframes drop{from{transform:translateY(-30px);opacity:0}to{transform:none;opacity:1}}
+
+/* ---------- inhoud ---------- */
+.dag{font-size:13px;color:var(--muted);margin:0 2px 10px;display:flex;justify-content:space-between}
+.dag .live{font:700 11px var(--f-mono);color:var(--ok);display:flex;align-items:center;gap:5px}
+.dag .live::before{content:'';width:7px;height:7px;border-radius:50%;background:currentColor;animation:pulse 2s infinite}
+@keyframes pulse{50%{opacity:.3}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:12px;box-shadow:var(--shadow)}
+.card h3{margin:0 0 8px;font:700 11px var(--f-mono);text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.hero{--c:var(--ok);border:0;background:color-mix(in srgb,var(--c) 13%,var(--panel));border-left:5px solid var(--c)}
+.hero .top{display:flex;gap:12px;align-items:flex-start}
+.hero .ring{width:44px;height:44px;border-radius:50%;background:var(--c);color:#fff;display:grid;place-items:center;flex:none}
+.hero .ring svg{width:24px;height:24px}
+.hero h2{margin:2px 0 4px;font-size:19px;line-height:1.2;font-weight:800}
+.hero p{margin:0;font-size:14px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chip{font:700 11.5px var(--f-mono);padding:4px 8px;border-radius:20px;background:var(--panel);border:1px solid var(--line)}
+.chip.c{border-color:var(--c);color:var(--c)}
+.row{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-top:1px solid var(--line)}
+.row:first-of-type{border-top:0;padding-top:0}
+.dot{width:12px;height:12px;border-radius:50%;background:var(--c,var(--ok));flex:none;margin-top:4px}
+.row b{display:block;font-size:14px}
+.row .m{font-size:13.5px;color:var(--muted)}
+.park{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.park:first-of-type{border-top:0;padding-top:0}
+.pico{width:34px;height:34px;border-radius:8px;background:var(--info);color:#fff;font:800 18px/34px var(--f-ui);text-align:center;flex:none}
+.park .n{margin-left:auto;text-align:right}
+.park .n b{font:700 20px var(--f-mono);display:block;line-height:1}
+.park .n span{font-size:11.5px;color:var(--muted)}
+.bar{height:5px;background:var(--panel2);border-radius:3px;margin-top:5px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--c,var(--ok))}
+.week{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
+.week div{font-size:11.5px;color:var(--muted);padding:6px 0;border-radius:8px}
+.week div.nu{background:var(--panel2);color:var(--fg);font-weight:700}
+.week i{display:block;width:12px;height:12px;border-radius:50%;margin:5px auto 0;background:var(--c)}
+.up{display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.up:first-of-type{border-top:0;padding-top:0}
+.up .when{flex:none;width:62px;font:700 11.5px var(--f-mono);color:var(--c);line-height:1.3}
+.up b{display:block;font-size:14px}
+.up .m{font-size:13px;color:var(--muted)}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:10px 14px;font-weight:700;font-size:14px}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.btn.ok{background:var(--ok);border-color:var(--ok);color:#fff}
+.btn.wide{width:100%}
+.btn.sm{padding:6px 10px;font-size:12.5px;border-radius:8px}
+.btn:disabled{opacity:.45;cursor:default}
+.empty{color:var(--muted);font-size:13.5px;margin:0}
+.src{font-size:11.5px;color:var(--muted);margin:4px 2px 0}
+
+/* berichten */
+.segtabs{display:flex;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:3px;margin-bottom:12px}
+.segtabs button{flex:1;border:0;background:none;border-radius:8px;padding:7px;font-weight:700;font-size:13px;color:var(--muted)}
+.segtabs button[aria-pressed="true"]{background:var(--panel);color:var(--fg);box-shadow:var(--shadow)}
+.msg{display:flex;gap:10px;padding:12px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);margin-bottom:8px;border-left:4px solid var(--c,var(--accent))}
+.msg.nieuw{background:color-mix(in srgb,var(--c,var(--accent)) 7%,var(--panel))}
+.msg .t{font:700 11px var(--f-mono);color:var(--muted);display:flex;gap:8px;align-items:center}
+.msg .t .new{color:var(--c,var(--accent))}
+.msg b{display:block;font-size:14.5px;margin:2px 0}
+.msg p{margin:0;font-size:13.5px}
+.steps{list-style:none;margin:10px 0 0;padding:0}
+.steps li{position:relative;padding:0 0 10px 22px;font-size:13px;color:var(--muted)}
+.steps li::before{content:'';position:absolute;left:3px;top:4px;width:10px;height:10px;border-radius:50%;border:2px solid var(--line);background:var(--panel)}
+.steps li::after{content:'';position:absolute;left:8px;top:16px;bottom:0;width:2px;background:var(--line)}
+.steps li:last-child::after{display:none}
+.steps li.done{color:var(--fg)}
+.steps li.done::before{background:var(--ok);border-color:var(--ok)}
+.steps li .tm{font:600 11px var(--f-mono);color:var(--muted);margin-left:6px}
+.thumb{width:64px;height:64px;border-radius:8px;object-fit:cover;flex:none;border:1px solid var(--line)}
+
+/* opdrachten */
+.tsum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.tsum div{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.tsum b{font:700 22px var(--f-mono);display:block;line-height:1.1}
+.tsum span{font-size:11.5px;color:var(--muted)}
+.task{--c:var(--accent);background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--c);border-radius:var(--r);margin-bottom:10px;box-shadow:var(--shadow)}
+.task.prio{--c:var(--crit)}
+.task.klaar{--c:var(--ok);opacity:.8}
+.task>button.th{width:100%;border:0;background:none;text-align:left;padding:12px 14px;display:flex;gap:10px;align-items:flex-start}
+.task .due{font:700 15px var(--f-mono);flex:none;width:50px}
+.task .tt b{display:block;font-size:14.5px;line-height:1.25}
+.task .tt span{font-size:13px;color:var(--muted)}
+.task .st{margin-left:auto;flex:none;font:700 10.5px var(--f-mono);text-transform:uppercase;letter-spacing:.05em;padding:3px 7px;border-radius:12px;border:1px solid var(--c);color:var(--c)}
+.task .st.laat{background:var(--crit);border-color:var(--crit);color:#fff}
+.task .tb{padding:0 14px 14px 74px}
+.chk{display:flex;gap:9px;align-items:flex-start;padding:6px 0;font-size:13.5px;cursor:pointer}
+.chk input{width:18px;height:18px;margin:1px 0 0;accent-color:var(--ok);flex:none}
+.tact{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.note{font-size:12.5px;color:var(--ok);margin-top:8px;font-weight:700}
+
+/* melden */
+#meldView{padding:14px 14px 20px}
+.cats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cats button{--c:var(--muted);border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:10px;text-align:left;font-size:13.5px;font-weight:700;display:flex;gap:8px;align-items:center}
+.cats button i{width:10px;height:10px;border-radius:50%;background:var(--c);flex:none}
+.cats button[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent)}
+.mapbox{position:relative;height:200px;border-radius:10px;overflow:hidden;border:1px solid var(--line)}
+.where{font-size:13px;color:var(--muted);margin-top:6px}
+.where b{color:var(--fg)}
+textarea{width:100%;min-height:76px;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--panel);resize:vertical}
+.foto{display:flex;gap:10px;align-items:center}
+.foto label{cursor:pointer}
+.foto input{position:absolute;width:1px;height:1px;opacity:0}
+.tgl{display:flex;gap:8px;align-items:center;font-size:13.5px;margin:12px 0}
+.tgl input{width:18px;height:18px;accent-color:var(--accent)}
+
+/* sheet */
+.sheet{position:absolute;inset:0;z-index:2500;background:rgba(10,16,24,.45);display:flex;align-items:flex-end}
+.sheet .in{background:var(--panel);width:100%;border-radius:20px 20px 0 0;padding:18px 16px 22px;max-height:82%;overflow:auto;animation:up .25s ease-out}
+.sheet .in::before{content:'';display:block;width:40px;height:4px;border-radius:2px;background:var(--line);margin:-6px auto 12px}
+.sheet h2{margin:0 0 6px;font-size:18px}
+.sheet p{margin:0 0 12px;font-size:14px}
+.sheet .share{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px;font-size:14px;white-space:pre-wrap;margin-bottom:12px}
+.plist button{width:100%;text-align:left;border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:10px 12px;margin-bottom:6px;display:flex;flex-direction:column}
+.plist button[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft)}
+.plist span{font-size:12.5px;color:var(--muted)}
+.plist h4{margin:12px 0 6px;font:700 11px var(--f-mono);text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+@keyframes up{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
+
+/* kaartlegende en markers */
+.legend{position:absolute;left:10px;right:10px;bottom:10px;z-index:900;background:color-mix(in srgb,var(--panel) 92%,transparent);border:1px solid var(--line);border-radius:10px;padding:7px 10px;font-size:11.5px;display:flex;flex-wrap:wrap;gap:4px 12px;box-shadow:var(--shadow)}
+.legend i{display:inline-block;width:18px;height:0;border-top:4px solid;vertical-align:middle;margin-right:5px}
+.mk{background:none;border:0}
+.mhome{width:30px;height:30px;border-radius:50% 50% 50% 0;transform:rotate(-45deg) translate(5px,-5px);background:var(--accent);border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35);display:grid;place-items:center}
+.mhome svg{transform:rotate(45deg);width:15px;height:15px;color:#fff}
+.mpark{background:var(--info);color:#fff;border:2px solid #fff;border-radius:7px;padding:1px 6px;font:800 12px/18px var(--f-ui);white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.3)}
+.mpark small{font:700 11px var(--f-mono);margin-left:4px}
+.mmeld{width:22px;height:22px;border-radius:50%;background:var(--warn);border:2px solid #fff;color:#fff;font:800 13px/18px var(--f-ui);text-align:center;box-shadow:0 2px 6px rgba(0,0,0,.3)}
+.mmeld.ok{background:var(--ok)}
+.mtask{min-width:24px;height:24px;border-radius:12px;background:var(--accent);border:2px solid #fff;color:#fff;font:800 12px/20px var(--f-mono);text-align:center;padding:0 5px;box-shadow:0 2px 6px rgba(0,0,0,.3)}
+.mtask.prio{background:var(--crit)}
+.mtask.klaar{background:var(--ok)}
+
+/* Leaflet-basis (stylesheet inline: externe CSS laadt niet in een artifact) */
+.leaflet-pane,.leaflet-tile,.leaflet-marker-icon,.leaflet-marker-shadow,.leaflet-tile-container,.leaflet-pane>svg,.leaflet-pane>canvas,.leaflet-zoom-box,.leaflet-image-layer,.leaflet-layer{position:absolute;left:0;top:0}
+.leaflet-container{overflow:hidden;-webkit-tap-highlight-color:transparent;font-family:var(--f-ui);outline-offset:1px}
+.leaflet-container img.leaflet-image-layer,.leaflet-container .leaflet-marker-pane img{max-width:none!important;max-height:none!important}
+.leaflet-marker-icon,.leaflet-image-layer,.leaflet-pane>svg path{-webkit-user-select:none;user-select:none}
+.leaflet-pane{z-index:400}.leaflet-tile-pane{z-index:200}.leaflet-overlay-pane{z-index:400}.leaflet-shadow-pane{z-index:500}.leaflet-marker-pane{z-index:600}.leaflet-tooltip-pane{z-index:650}.leaflet-popup-pane{z-index:700}
+.leaflet-map-pane canvas{z-index:100}.leaflet-map-pane svg{z-index:200}
+.leaflet-zoom-animated{transform-origin:0 0}
+.leaflet-zoom-anim .leaflet-zoom-animated{transition:transform .25s cubic-bezier(0,0,.25,1)}
+.leaflet-zoom-anim .leaflet-zoom-hide{visibility:hidden}
+.leaflet-interactive{cursor:pointer}
+.leaflet-grab{cursor:grab}.leaflet-dragging .leaflet-grab{cursor:grabbing}
+.leaflet-pane>svg path{pointer-events:none}.leaflet-pane>svg path.leaflet-interactive,.leaflet-marker-icon.leaflet-interactive{pointer-events:visiblePainted;pointer-events:auto}
+.leaflet-control{position:relative;z-index:800;pointer-events:auto;float:left;clear:both}
+.leaflet-top,.leaflet-bottom{position:absolute;z-index:1000;pointer-events:none}
+.leaflet-top{top:0}.leaflet-right{right:0}.leaflet-bottom{bottom:0}.leaflet-left{left:0}
+.leaflet-right .leaflet-control{float:right;margin-right:0}.leaflet-top .leaflet-control{margin-top:0}
+.leaflet-control-attribution{background:color-mix(in srgb,var(--panel) 82%,transparent);color:var(--muted);font-size:9px;padding:1px 5px;margin:0!important}
+.leaflet-control-attribution a{color:var(--muted)}
+.leaflet-tooltip{position:absolute;padding:4px 7px;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:5px;white-space:nowrap;pointer-events:none;box-shadow:var(--shadow);font-size:12px}
+.leaflet-tooltip-top:before,.leaflet-tooltip-bottom:before,.leaflet-tooltip-left:before,.leaflet-tooltip-right:before{display:none}
+.map-bg{filter:var(--map-filter)}
+
+/* gsm: de pagina is de telefoon */
+@media (max-width:820px){
+  .wrap{display:flex;flex-direction:column;align-items:stretch;gap:0;padding:0;height:100vh;height:100dvh;min-height:0}
+  .regie{width:auto;flex:none;max-height:55dvh;overflow:auto;border-radius:0;border-width:0 0 1px;box-shadow:none;padding:10px 16px}
+  .regie:not([open]) .rg-body{display:none}
+  .stage{flex:1;min-height:0;display:flex}
+  .phone{width:100%;height:auto;flex:1;min-height:0;border:0;border-radius:0;box-shadow:none}
+  .sb{display:none}
+  .push{top:8px}
+}
+@media (min-width:821px){ .regie summary{pointer-events:none} .rg-sum{display:none} }
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+
+<div class="wrap">
+  <details class="regie" id="regie" open>
+    <summary><span class="rg-h">Bereikbaar Aarschot</span><span class="tag">demo</span><span class="rg-sum" id="rgSum"></span></summary>
+    <div class="rg-body">
+      <p class="lead">De app bij het verkeerscentrum, voor bewoners, handelaars en de signalisatieploeg van de stad. Kies een gebruiker en een moment: de klok loopt verder en berichten komen binnen zoals op een echte telefoon.</p>
+      <div class="grp"><label>Gebruiker</label>
+        <div class="seg" id="rolSeg">
+          <button data-rol="bewoner">Bewoner</button><button data-rol="handelaar">Handelaar</button><button data-rol="medewerker">Stad</button>
+        </div>
+        <select class="sel" id="wieSel" aria-label="Wie"></select>
+      </div>
+      <div class="grp"><label for="momSel">Moment</label>
+        <select class="sel" id="momSel" style="margin-top:0"></select>
+        <div class="clockrow">
+          <div class="clk"><span id="rcDate"></span><b id="rcTime"></b></div>
+          <div class="seg" id="spdSeg" aria-label="Snelheid"><button data-s="0">❚❚</button><button data-s="1">1×</button><button data-s="60">60×</button><button data-s="300">300×</button></div>
+        </div>
+      </div>
+      <div class="hint" id="hint"></div>
+      <div class="rfoot">
+        <div class="row"><a class="lnk" href="https://wimmichiels76.github.io/verkeerscentrum/" target="_blank" rel="noopener">Open het verkeerscentrum ↗</a><button class="lnk" id="reset">Demo resetten</button></div>
+        <p>Adressen, zaken, meldingen en parkeerbezetting zijn verzonnen. Straten en kruispunten: OpenStreetMap. Ondergrond: GRB, Digitaal Vlaanderen.</p>
+      </div>
+    </div>
+  </details>
+
+  <div class="stage">
+    <div class="phone" id="phone">
+      <div class="sb"><span id="sbt">--:--</span><span class="r">5G <i></i></span></div>
+      <div class="push" id="push" hidden></div>
+      <header class="hdr">
+        <div class="logo" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><path d="M9 10l2 2 4-4"/></svg></div>
+        <button class="who" id="who" aria-label="Wissel van gebruiker"><div class="k" id="hk"></div><h1 id="ht"></h1></button>
+      </header>
+      <main class="layer" id="view"></main>
+      <section class="layer" id="kaartView" hidden><div id="kmap"></div><div class="legend" id="legend"></div></section>
+      <section class="layer" id="meldView" hidden></section>
+      <nav class="tabbar" id="tabbar"></nav>
+      <div class="sheet" id="sheet" hidden></div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script src="data.js"></script>
+<script>
+(()=>{
+'use strict';
+const D = window.AARSCHOT;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const MIN = 60000, DAG = 1440*MIN;
+const p2 = n => String(n).padStart(2,'0');
+const at = s => new Date(s).getTime();                       // 'YYYY-MM-DDTHH:MM' = lokale tijd
+const dagStr = t => { const d = new Date(t); return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate()); };
+const hhmm = t => { const d = new Date(t); return p2(d.getHours())+':'+p2(d.getMinutes()); };
+const DAGEN = ['zondag','maandag','dinsdag','woensdag','donderdag','vrijdag','zaterdag'];
+const MND = ['januari','februari','maart','april','mei','juni','juli','augustus','september','oktober','november','december'];
+const datumLang = t => { const d = new Date(t); return DAGEN[d.getDay()]+' '+d.getDate()+' '+MND[d.getMonth()]; };
+const datumKort = t => { const d = new Date(t); return DAGEN[d.getDay()].slice(0,2)+' '+d.getDate()+'/'+(d.getMonth()+1); };
+const dist = (a,b) => Math.hypot((a[0]-b[0])*111200, (a[1]-b[1])*70000);
+const store = { get(k,d){ try{ const v = localStorage.getItem('bereikbaar-aarschot-'+k); return v ? JSON.parse(v) : d; }catch(e){ return d; } },
+                set(k,v){ try{ localStorage.setItem('bereikbaar-aarschot-'+k, JSON.stringify(v)); }catch(e){} },
+                del(k){ try{ localStorage.removeItem('bereikbaar-aarschot-'+k); }catch(e){} } };
+const ICON = {
+  home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  shop:'<path d="M4 9l1.2-5h13.6L20 9M4 9h16v11H4zM10 20v-6h4v6"/>',
+  map:'<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/>',
+  bell:'<path d="M6 16v-5a6 6 0 1 1 12 0v5l2 2H4zM10 20.5a2 2 0 0 0 4 0"/>',
+  meld:'<path d="M12 3.5l9.5 16.5h-19z"/><path d="M12 10v4.5M12 17.2v.3"/>',
+  list:'<path d="M10 6h10M10 12h10M10 18h10M3.5 6l1.5 1.5L8 4.5M3.5 12l1.5 1.5 3-3M3.5 18l1.5 1.5 3-3"/>',
+  inbox:'<path d="M3 13l3-8h12l3 8v6H3zM3 13h5l1 3h6l1-3h5"/>',
+  ok:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  omweg:'<path d="M5 20V9a4 4 0 0 1 4-4h9M14 1.5L18 5l-4 3.5"/>',
+  nee:'<path d="M6 6l12 12M18 6L6 18"/>',
+  half:'<path d="M12 7v6M12 16.5v.5"/>',
+  car:'<path d="M5 16V11l2-5h10l2 5v5M3 16h18v3H3zM7 19v1.5M17 19v1.5M5 11h14"/>',
+  walk:'<path d="M13 4.5a1.5 1.5 0 1 0 0-.01M10 21l2-6 3 3v3M9 12l2-4 3 1 2 4M12 15l-1-4"/>',
+  truck:'<path d="M2 6h11v10H2zM13 10h4l3 3v3h-7M6 19a2 2 0 1 0 0-.01M17 19a2 2 0 1 0 0-.01"/>'
+};
+const ic = (k, extra='') => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" ${extra}>${ICON[k]}</svg>`;
+
+/* ================= Netwerk (OSM, uit data.js) ================= */
+const LINES = Object.fromEntries(D.corridors.map(c => [c.naam, c.lines]));
+function pointOn(lines, frac){
+  const l = lines.slice().sort((a,b) => b.length - a.length)[0];
+  let tot = 0; const seg = l.slice(1).map((p,i) => { const d = dist(l[i],p); tot += d; return d; });
+  let goal = tot*frac, acc = 0;
+  for (let i=0;i<seg.length;i++){ if (acc+seg[i] >= goal){ const f=(goal-acc)/seg[i]; return [l[i][0]+(l[i+1][0]-l[i][0])*f, l[i][1]+(l[i+1][1]-l[i][1])*f]; } acc+=seg[i]; }
+  return l[l.length-1];
+}
+function dichtsteStraat(ll){
+  let best = null, bd = 1e9;
+  D.corridors.forEach(c => c.lines.forEach(l => { for (let i=1;i<l.length;i++){
+    const a = l[i-1], b = l[i], ax = (b[1]-a[1])*70000, ay = (b[0]-a[0])*111200, px = (ll[1]-a[1])*70000, py = (ll[0]-a[0])*111200;
+    const L2 = ax*ax+ay*ay, f = L2 ? Math.max(0, Math.min(1, (px*ax+py*ay)/L2)) : 0, d = Math.hypot(px-f*ax, py-f*ay);
+    if (d < bd){ bd = d; best = c.naam; } } }));
+  return bd < 120 ? best : null;
+}
+const VLL = Object.fromEntries(D.vri.map(v => [v.id, v.ll]));
+
+/* Parkings (zelfde als in het verkeerscentrum) */
+const PARK = [
+  {id:'PS', naam:'P Station', cap:420, ll:pointOn(LINES['Statieplein'], .5)},
+  {id:'PD', naam:'P Demervallei', cap:260, ll:pointOn(LINES['Demervallei'], .5)}
+];
+
+/* ================= Gebruikers (verzonnen) ================= */
+const PROF = [
+  {id:'b1', rol:'bewoner', naam:'Pastoor Dergentlaan 41', sub:'Centrum', straat:'Pastoor Dergentlaan', f:.55, via:['Elisabethlaan']},
+  {id:'b2', rol:'bewoner', naam:'Gasthuisstraat 12', sub:'Centrum · schoolstraat', straat:'Gasthuisstraat', f:.5, via:['Elisabethlaan']},
+  {id:'b3', rol:'bewoner', naam:'Martelarenstraat 8', sub:'Centrum', straat:'Martelarenstraat', f:.5, via:['Grote Markt','Leuvensestraat']},
+  {id:'b4', rol:'bewoner', naam:'Langdorpsesteenweg 120', sub:'Langdorp', straat:'Langdorpsesteenweg', f:.72, via:['Oostelijke Ring']},
+  {id:'h1', rol:'handelaar', naam:'Bakkerij Demerbrood', sub:'Grote Markt 14', straat:'Grote Markt', f:.35, via:['Leuvensestraat','Martelarenstraat']},
+  {id:'h2', rol:'handelaar', naam:'Fietsatelier Dergent', sub:'Pastoor Dergentlaan 12', straat:'Pastoor Dergentlaan', f:.25, via:['Elisabethlaan']},
+  {id:'h3', rol:'handelaar', naam:'Brasserie De Ring', sub:'Diestsestraat 30', straat:'Diestsestraat', f:.6, via:['Oostelijke Ring']},
+  {id:'m1', rol:'medewerker', naam:'Ploeg signalisatie 2', sub:'Stedelijke werkplaats', straat:'Nijverheidslaan', f:.5, via:[]}
+].map(p => ({...p, ll: pointOn(LINES[p.straat], p.f)}));
+const PBY = Object.fromEntries(PROF.map(p => [p.id, p]));
+const ROLL = {bewoner:'Bewoner', handelaar:'Handelaar', medewerker:'Stad Aarschot · signalisatie'};
+
+/* ================= Scenario's (dezelfde als in het verkeerscentrum) ================= */
+const VAKANTIE = [['2026-12-21','2027-01-03']];
+const FEEST = ['2026-12-25','2027-01-01'];
+const schooldag = ds => { const wd = new Date(ds+'T12:00').getDay(); return wd>0 && wd<6 && !FEEST.includes(ds) && !VAKANTIE.some(([a,b]) => ds>=a && ds<=b); };
+const NIV = {ja:0, omweg:1, beperkt:2, nee:3};
+const KLEUR = ['var(--ok)','var(--mid)','var(--warn)','var(--crit)'];
+const SC = [
+  { id:'werken', naam:'Rioleringswerken Pastoor Dergentlaan', type:'Werken', k:'#d9822b',
+    straten:['Pastoor Dergentlaan'], omleiding:['Elisabethlaan','Albertlaan'],
+    periode:['2026-12-07T07:00','2026-12-18T17:00'], auto:'nee',
+    plan:{in:'Van 7 december 07:00 tot 18 december 17:00 is je straat afgesloten voor autoverkeer. Te voet en met de fiets kom je tot aan je deur.', via:'Van 7 tot 18 december is de Pastoor Dergentlaan afgesloten. Omleiding via Elisabethlaan en Albertlaan.'},
+    tekst:{ in:'Je straat is afgesloten voor autoverkeer door rioleringswerken. Te voet en met de fiets kom je tot aan je deur.',
+            via:'De Pastoor Dergentlaan is afgesloten. Rijd via de Elisabethlaan en de Albertlaan.' },
+    parkeer:'Met je bewonerskaart parkeer je gratis in P Station zolang de werken duren.',
+    handel:{ auto:['nee','Klanten met de auto parkeren in P Station of P Demervallei en wandelen het laatste stuk.'],
+             zacht:['ja','Te voet en met de fiets blijft je zaak bereikbaar via de doorgang langs de werf.'],
+             lever:['beperkt','Laden en lossen in de tijdelijke zone op de hoek met de Elisabethlaan, van 6 tot 10 uur.'] },
+    berichten:[
+      {t:'2026-12-03T18:00', titel:'Over 4 dagen: werken in de Pastoor Dergentlaan',
+        in:'Van maandag 7 december 7 uur tot vrijdag 18 december is je straat afgesloten voor autoverkeer. Zet je auto vóór maandag 7 uur buiten de werfzone. Met je bewonerskaart parkeer je gratis in P Station.',
+        via:'Van 7 tot 18 december is de Pastoor Dergentlaan afgesloten voor autoverkeer. Je rijdt dan om via de Elisabethlaan en de Albertlaan.',
+        handel:'Van 7 tot 18 december is de Pastoor Dergentlaan afgesloten voor autoverkeer. Je zaak blijft bereikbaar te voet en met de fiets. Leveringen via de tijdelijke laad- en loszone op de hoek met de Elisabethlaan, van 6 tot 10 uur.'},
+      {t:'2026-12-06T18:00', titel:'Morgen starten de werken',
+        in:'Morgen om 7 uur gaat de Pastoor Dergentlaan dicht. Staat je auto nog in de straat? Zet hem vanavond buiten de werfzone.',
+        via:'Morgen om 7 uur gaat de Pastoor Dergentlaan dicht voor autoverkeer.',
+        handel:'Morgen om 7 uur gaat de Pastoor Dergentlaan dicht voor autoverkeer. Tip: laat je klanten weten waar ze kunnen parkeren.'},
+      {t:'2026-12-07T07:00', titel:'De werken zijn gestart', tekst:'De Pastoor Dergentlaan is nu afgesloten voor autoverkeer. In de app zie je live waar je kan parkeren.'},
+      {t:'2026-12-18T17:00', titel:'Pastoor Dergentlaan weer open', tekst:'De werken zijn klaar. De straat is weer open voor alle verkeer.'}
+    ] },
+  { id:'school', naam:'Schoolstraten', type:'Schoolstraat', k:'#2f7fbf',
+    straten:['Schoolstraat','Gasthuisstraat','Begijnhof'], omleiding:['Elisabethlaan','Albertlaan'], auto:'beperkt',
+    plan:{in:o=>'Schoolstraat van '+hhmm(o.s)+' tot '+hhmm(o.e)+'. Uitrijden mag stapvoets.', via:o=>'Schoolstraten dicht van '+hhmm(o.s)+' tot '+hhmm(o.e)+'.'},
+    dagOk: schooldag, vensters: ds => new Date(ds+'T12:00').getDay()===3 ? [['08:10','08:45'],['11:55','12:25']] : [['08:10','08:45'],['15:10','15:45']],
+    tekst:{ in:'Uitrijden mag stapvoets, inrijden kan weer na de schoolstraaturen. Te voet en met de fiets kom je tot aan je deur.',
+            via:'De schoolstraten rond de Gasthuisstraat zijn dicht. Rijd via de Elisabethlaan.' },
+    berichten:[
+      {t:'2026-12-01T07:30', titel:'Schoolstraat: zo werkt het', alleen:'in',
+        in:'Op schooldagen is je straat een schoolstraat van 8.10 tot 8.45 uur en van 15.10 tot 15.45 uur, op woensdag van 11.55 tot 12.25 uur. Uitrijden mag stapvoets, inrijden kan na de schoolstraaturen. De app verwittigt je vijf minuten op voorhand.'}
+    ] },
+  { id:'kerst', naam:'Kerstmarkt Grote Markt', type:'Evenement', k:'#8a4fc4',
+    straten:['Grote Markt','Martelarenstraat','Bogaardenstraat','Kardinaal Mercierstraat'], omleiding:['Elisabethlaan','Leuvensestraat'], auto:'nee',
+    dagOk: ds => ds>='2026-12-18' && ds<='2026-12-20', vensters: () => [['15:00','23:30']],
+    plan:{in:'Van 18 tot 20 december, elke dag van 15:00 tot 23:30, is je straat autovrij. Wil je met de auto weg, rijd dan vóór 14:30 buiten de zone.', via:'Van 18 tot 20 december, 15:00 tot 23:30: centrum rond de Grote Markt autovrij.'},
+    tekst:{ in:'Je straat ligt in de autovrije zone van de Kerstmarkt. Te voet en met de fiets kom je tot aan je deur.',
+            via:'Het centrum rond de Grote Markt is autovrij voor de Kerstmarkt.' },
+    parkeer:'Met je bewonerskaart parkeer je gratis in P Demervallei tijdens de Kerstmarkt.',
+    handel:{ auto:['nee','Het centrum is autovrij. Klanten parkeren in P Station of P Demervallei, op vijf minuten wandelen.'],
+             zacht:['ja','Te voet en met de fiets is je zaak vlot bereikbaar. De stad verwacht veel bezoekers op de markt.'],
+             lever:['beperkt','Leveren kan tot 14 uur. Daarna is de zone afgesloten tot 23.30 uur.'] },
+    berichten:[
+      {t:'2026-12-14T10:00', titel:'Kerstmarkt van 18 tot 20 december',
+        in:'Tijdens de Kerstmarkt, elke dag van 15 tot 23.30 uur, is je straat autovrij. Wil je met de auto weg? Rijd vóór 14.30 uur buiten de zone of parkeer in P Demervallei, gratis met je bewonerskaart.',
+        via:'Tijdens de Kerstmarkt (18 tot 20 december, 15 tot 23.30 uur) is het centrum rond de Grote Markt autovrij.',
+        handel:'Tijdens de Kerstmarkt (18 tot 20 december, 15 tot 23.30 uur) is het centrum autovrij. Klanten parkeren in P Station en P Demervallei, op vijf minuten wandelen. Leveringen vóór 14 uur.'},
+      {t:'2026-12-18T13:30', titel:'Vandaag Kerstmarkt: om 15 uur gaat het centrum dicht',
+        in:'Om 15 uur gaan de hekken dicht tot 23.30 uur. Moet je nog met de auto weg, doe het dan vóór 14.30 uur.',
+        via:'Om 15 uur gaat het centrum rond de Grote Markt dicht voor autoverkeer.',
+        handel:'Om 15 uur gaan de hekken dicht. Laatste leveringen vóór 14 uur. In de app zie je live hoeveel plaatsen de parkings nog hebben.'}
+    ] },
+  { id:'oost', naam:'Ongeval Oostelijke Ring', type:'Incident', k:'#cf3329',
+    straten:[], hinder:['Oostelijke Ring'], omleiding:['Langdorpsesteenweg','Diestsesteenweg'], auto:'omweg',
+    periode:['2026-12-09T16:32','2026-12-09T17:55'],
+    tekst:{ via:'Door een ongeval staat er een wachtrij op de Oostelijke Ring. Rijd via het centrum en de Langdorpsesteenweg en reken op 10 minuten extra.' },
+    handelVia:{ auto:['omweg','Klanten rijden best via het centrum: de Oostelijke Ring staat vast. Reken op 10 minuten extra.'],
+                lever:['omweg','Leveranciers rekenen op 10 minuten extra.'] },
+    berichten:[
+      {t:'2026-12-09T16:34', titel:'Wachtrij op de Oostelijke Ring',
+        tekst:'Door een ongeval staat er een wachtrij op de R25 Oostelijke Ring. Rijd via het centrum en de Langdorpsesteenweg. Reken op 10 minuten extra.'},
+      {t:'2026-12-09T17:55', titel:'Oostelijke Ring weer vrij', tekst:'Het verkeer rijdt weer vlot op de Oostelijke Ring.'}
+    ] }
+];
+const SCBY = Object.fromEntries(SC.map(s => [s.id, s]));
+
+function dagenIn(a, b){ const out = []; for (let t = at(dagStr(a)+'T12:00'); t <= b + DAG/2; t += DAG) out.push(dagStr(t)); return out; }
+function voorkomens(sc, a, b){
+  let L = [];
+  if (sc.periode) L = [{s:at(sc.periode[0]), e:at(sc.periode[1])}];
+  else dagenIn(a - DAG, b).forEach(ds => { if (sc.dagOk(ds)) sc.vensters(ds).forEach(([x,y]) => L.push({s:at(ds+'T'+x), e:at(ds+'T'+y)})); });
+  return L.filter(o => o.e > a && o.s < b);
+}
+const actief = t => SC.flatMap(sc => voorkomens(sc, t, t+1).map(o => ({sc, o})));
+function relatie(sc, p){
+  if (sc.straten.includes(p.straat)) return 'in';
+  const h = [...sc.straten, ...(sc.hinder||[])];
+  if (h.some(s => p.via.includes(s)) || (sc.hinder||[]).includes(p.straat)) return 'via';
+  return null;
+}
+const planTekst = (sc, rel, o) => { const v = sc.plan && (sc.plan[rel] || sc.plan.via); return v ? (typeof v === 'function' ? v(o) : v) : (sc.tekst[rel] || sc.tekst.via); };
+const niveauVan = (sc, rel) => rel === 'in' ? NIV[sc.auto] : 1;
+
+/* Parkeerbezetting (gesimuleerd: dagprofiel + evenement + ruis) */
+function bezetting(p, t){
+  const d = new Date(t), h = d.getHours() + d.getMinutes()/60, wd = d.getDay(), werk = wd>0 && wd<6;
+  const s = (x, a, b) => 1/(1+Math.exp(-(x-a)*b));
+  let b = p.id === 'PS'
+    ? (werk ? .18 + .64*s(h,7.6,3)*(1-s(h,17.8,2)) : .2 + .35*s(h,10,2)*(1-s(h,18,2)))
+    : .14 + .42*s(h,9,2)*(1-s(h,18.5,2));
+  if (actief(t).some(a => a.sc.id === 'werken') && p.id === 'PS') b += .07;
+  const kerst = SCBY.kerst.dagOk(dagStr(t)) ? s(h,15.3,2.5)*(1-s(h,22.5,2)) : 0;
+  b += kerst * (p.id === 'PS' ? .16 : .55);
+  b += .03*Math.sin(t/MIN/23 + (p.id === 'PS' ? 0 : 2));
+  return Math.max(.05, Math.min(.985, b));
+}
+const vrij = (p, t) => Math.round(p.cap * (1 - bezetting(p, t)));
+const wandel = (a, b) => Math.max(2, Math.round(dist(a, b) * 1.35 / 80));
+
+/* ================= Meldingen ================= */
+const CATS = [['Ongeval','var(--crit)'],['Verkeerslicht defect','var(--warn)'],['Signalisatie beschadigd','var(--warn)'],['Gevaarlijke situatie','var(--warn)'],
+  ['Schade aan de weg','var(--mid)'],['Hinder door werken','var(--mid)'],['Andere','var(--muted)']];
+const SEEDS = [
+  {id:'M-0139', t:at('2026-12-07T08:10'), cat:'Signalisatie beschadigd', straat:'Albertlaan', ll:pointOn(LINES['Albertlaan'], .4), tekst:'Een omleidingsbord ligt omver aan de Albertlaan, ter hoogte van het kruispunt.', door:'seed'},
+  {id:'M-0142', t:at('2026-12-09T07:52'), cat:'Verkeerslicht defect', straat:'Bekaflaan', ll:VLL.K04, tekst:'Het voetgangerslicht aan de Bekaflaan springt niet op groen.', door:'seed'},
+  {id:'M-0144', t:at('2026-12-09T16:35'), cat:'Ongeval', straat:'Oostelijke Ring', ll:pointOn(LINES['Oostelijke Ring'], .45), tekst:'Aanrijding op de Oostelijke Ring richting Langdorp. Eén rijstrook is vrij.', door:'seed', klaar:at('2026-12-09T17:55')},
+  {id:'M-0151', t:at('2026-12-18T15:20'), cat:'Gevaarlijke situatie', straat:'Bogaardenstraat', ll:pointOn(LINES['Bogaardenstraat'], .5), tekst:'Auto’s rijden tussen de nadarhekken door in de Bogaardenstraat.', door:'seed'}
+];
+
+/* ================= Opdrachten voor de signalisatieploeg ================= */
+const MAT = {
+  wPlaats:['2× nadarhek met bord C3 en onderbord “uitgezonderd fietsers”','2× knipperlicht aan de werfzone','6× omleidingsbord F41 (Elisabethlaan, Albertlaan)','Tijdelijke laad- en loszone op de hoek met de Elisabethlaan'],
+  wCtrl:['Nadarhekken en knipperlichten staan goed','Omleidingsborden Elisabethlaan en Albertlaan zijn zichtbaar','Doorgang voor fietsers en voetgangers is vrij'],
+  wWeg:['Nadarhekken en borden C3 ophalen','6× omleidingsbord F41 ophalen','Laad- en loszone opheffen'],
+  school:['Hekken Schoolstraat, Gasthuisstraat en Begijnhof staan dicht','Bord C3 met onderbord “schoolstraat” is zichtbaar'],
+  kPlaats:['8× nadarhek met bord C3 (Grote Markt, Martelarenstraat, Bogaardenstraat, Kardinaal Mercierstraat)','2× betonblok als voertuigbarrière aan de Grote Markt','4× omleidingsbord F41','Doorgang van 3,5 m voor hulpdiensten vrij'],
+  kWeg:['Nadarhekken en betonblokken wegnemen','Omleidingsborden F41 ophalen'],
+  oPlaats:['3× omleidingsbord F41 “Langdorp” vóór K05','Pijlwagen op de rechterstrook vóór K05','Wachtrijlengte doorgeven aan het verkeerscentrum'],
+  oWeg:['Pijlwagen en omleidingsborden weghalen'],
+  melding:['Ter plaatse de situatie bekijken','Foto maken','Herstellen of doorgeven aan de bevoegde dienst']
+};
+function opdrachten(ds){
+  const L = [], T = h => at(ds+'T'+h), wd = new Date(ds+'T12:00').getDay();
+  const pdl = pointOn(LINES['Pastoor Dergentlaan'], .5);
+  if (ds === '2026-12-07') L.push({id:'w-plaats', titel:'Werfsignalisatie plaatsen', plaats:'Pastoor Dergentlaan', ll:pdl, due:T('06:45'), mat:MAT.wPlaats, sc:'werken', soort:'plaatsen'});
+  if (ds > '2026-12-07' && ds < '2026-12-18' && wd>0 && wd<6) L.push({id:'w-ctrl-'+ds, titel:'Controle werfsignalisatie', plaats:'Pastoor Dergentlaan', ll:pdl, due:T('09:30'), mat:MAT.wCtrl, sc:'werken'});
+  if (ds === '2026-12-18') L.push({id:'w-weg', titel:'Werfsignalisatie wegnemen', plaats:'Pastoor Dergentlaan', ll:pdl, due:T('17:15'), zichtbaar:T('06:00'), mat:MAT.wWeg, sc:'werken', soort:'wegnemen'});
+  if (schooldag(ds)) L.push({id:'s-'+ds, titel:'Controle schoolstraathekken', plaats:'Gasthuisstraat', ll:pointOn(LINES['Gasthuisstraat'], .5), due:T('08:05'), mat:MAT.school, sc:'school'});
+  if (SCBY.kerst.dagOk(ds)){
+    L.push({id:'k-plaats-'+ds, titel:'Afsluiting Kerstmarkt plaatsen', plaats:'Grote Markt', ll:pointOn(LINES['Grote Markt'], .5), due:T('14:30'), mat:MAT.kPlaats, sc:'kerst', soort:'plaatsen'});
+    L.push({id:'k-weg-'+ds, titel:'Afsluiting Kerstmarkt wegnemen', plaats:'Grote Markt', ll:pointOn(LINES['Grote Markt'], .5), due:T('23:45'), mat:MAT.kWeg, sc:'kerst', soort:'wegnemen'});
+  }
+  if (ds === '2026-12-09'){
+    L.push({id:'o-plaats', titel:'Dringend: omleiding plaatsen aan K05', plaats:'Oostelijke Ring × Langdorpsesteenweg', ll:VLL.K05, due:T('16:50'), zichtbaar:T('16:36'), mat:MAT.oPlaats, sc:'oost', prio:true, soort:'plaatsen'});
+    L.push({id:'o-weg', titel:'Omleiding K05 weghalen', plaats:'Oostelijke Ring × Langdorpsesteenweg', ll:VLL.K05, due:T('18:15'), zichtbaar:T('17:56'), mat:MAT.oWeg, sc:'oost', soort:'wegnemen'});
+  }
+  alleMeldingen().filter(m => dagStr(m.t) === ds && !m.klaar).forEach(m =>
+    L.push({id:'m-'+m.id, titel:'Melding '+m.id+': '+m.cat.toLowerCase(), plaats:m.straat || 'locatie op de kaart', ll:m.ll, due:m.t+40*MIN, zichtbaar:m.t+10*MIN, mat:MAT.melding, melding:m.id, tekst:m.tekst}));
+  return L.sort((a,b) => a.due - b.due);
+}
+
+/* ================= Toestand ================= */
+const MOMENTEN = [
+  {t:'2026-12-03T17:57', l:'Do 3 dec 17:57 · aankondiging werken', rol:'bewoner', wie:'b1',
+    hint:'Om 18:00 komt de aankondiging van de werken binnen, vier dagen op voorhand. Vergelijk de bewoner van de Pastoor Dergentlaan met Fietsatelier Dergent: de handelaar krijgt een eigen bericht met de leveringsregeling.'},
+  {t:'2026-12-07T06:20', l:'Ma 7 dec 06:20 · start werken', rol:'medewerker', wie:'m1',
+    hint:'De signalisatieploeg plaatst de werfsignalisatie vóór 06:45 en meldt ze gereed. Om 07:00 springt de status van de bewoner naar rood, met een parkeertip.'},
+  {t:'2026-12-09T08:02', l:'Wo 9 dec 08:02 · werken en schoolstraat', rol:'bewoner', wie:'b2',
+    hint:'Om 08:05 krijgt Gasthuisstraat 12 een herinnering, om 08:10 gaan de hekken dicht. Doe een melding (bijvoorbeeld een kapot bord): de signalisatieploeg krijgt ze tien minuten later als opdracht.'},
+  {t:'2026-12-09T16:28', l:'Wo 9 dec 16:28 · ongeval Oostelijke Ring', rol:'bewoner', wie:'b4',
+    hint:'Om 16:32 gebeurt een ongeval op de Oostelijke Ring. Langdorpsesteenweg 120 en Brasserie De Ring krijgen een omleiding, de signalisatieploeg een dringende opdracht aan K05.'},
+  {t:'2026-12-18T14:10', l:'Vr 18 dec 14:10 · Kerstmarkt', rol:'handelaar', wie:'h1',
+    hint:'Om 15:00 gaat het centrum dicht voor de Kerstmarkt. De bakkerij op de Grote Markt ziet hoe de parkings vollopen en kan een bericht voor haar klanten delen.'}
+];
+const S = {
+  t: at(MOMENTEN[0].t), speed: 60, rol: 'bewoner', wie: 'b1', tab: 'home', seg: 'berichten',
+  meldingen: store.get('meldingen', []), taken: store.get('taken', {}), check: store.get('check', {}), gelezen: new Set(store.get('gelezen', [])),
+  open: null, form: {cat:null, ll:null, tekst:'', foto:null, anoniem:false}, focus: null, ver: 0
+};
+const prof = () => PBY[S.wie];
+const bewaar = () => { store.set('meldingen', S.meldingen); store.set('taken', S.taken); store.set('check', S.check); store.set('gelezen', [...S.gelezen]); S.ver++; };
+const alleMeldingen = () => [...SEEDS, ...S.meldingen];
+function stappen(m){
+  const tk = S.taken['m-'+m.id];
+  const klaar = m.klaar || (tk && tk.st === 'klaar' ? tk.t : m.t + 120*MIN);
+  return [['Ontvangen', m.t], ['Bekeken door het verkeerscentrum', m.t+4*MIN], ['Ploeg van de stad gestuurd', m.t+10*MIN], ['Opgelost', klaar]];
+}
+
+/* ================= Berichten per gebruiker ================= */
+function berichten(p, tot){
+  const out = [];
+  if (p.rol !== 'medewerker'){
+    SC.forEach(sc => {
+      const rel = relatie(sc, p); if (!rel) return;
+      (sc.berichten || []).forEach((b,i) => {
+        if (b.alleen && b.alleen !== rel) return;
+        const tekst = (p.rol === 'handelaar' && b.handel) || b[rel] || b.tekst || b.via || b.in;
+        out.push({id:sc.id+i, t:at(b.t), titel:b.titel, tekst, c:sc.k});
+      });
+      if (sc.id === 'school' && rel === 'in')
+        voorkomens(sc, tot - DAG, tot + DAG).forEach(o => { if (dagStr(o.s) === dagStr(tot))
+          out.push({id:'sch'+o.s, t:o.s - 5*MIN, titel:'Schoolstraat start om '+hhmm(o.s), tekst:'Over vijf minuten gaan de hekken dicht, tot '+hhmm(o.e)+'. Uitrijden kan stapvoets.', c:sc.k}); });
+    });
+  } else {
+    out.push({id:'pl1', t:at('2026-12-04T09:00'), titel:'Planning: werken Pastoor Dergentlaan', tekst:'Maandag 7 december om 6.45 uur moet de werfsignalisatie staan. De materialenlijst staat bij de opdracht.', c:SCBY.werken.k});
+    out.push({id:'pl2', t:at('2026-12-15T09:00'), titel:'Planning: Kerstmarkt 18 tot 20 december', tekst:'Elke dag afsluiting plaatsen om 14.30 uur en wegnemen om 23.45 uur.', c:SCBY.kerst.k});
+    const ds = dagStr(tot);
+    opdrachten(ds).filter(k => k.prio || k.melding).forEach(k => out.push({id:'tk'+k.id, t:k.zichtbaar, titel:k.prio ? 'Dringende opdracht' : 'Nieuwe melding toegewezen', tekst:k.titel+' · '+k.plaats+'. Ten laatste om '+hhmm(k.due)+'.', c:k.prio ? 'var(--crit)' : 'var(--warn)', tab:'home'}));
+  }
+  S.meldingen.filter(m => m.door === p.id).forEach(m => stappen(m).slice(1).forEach((s,i) =>
+    out.push({id:m.id+'s'+i, t:s[1], titel:'Je melding '+m.id+': '+s[0].toLowerCase(), tekst:i===2 ? 'Bedankt om dit te melden. De stad heeft het opgelost.' : m.cat+' · '+(m.straat||'locatie op de kaart'), c:i===2 ? 'var(--ok)' : 'var(--accent)', melding:true})));
+  return out.filter(b => b.t <= tot).sort((a,b) => b.t - a.t);
+}
+const gkey = b => S.wie+':'+b.id;
+
+/* ================= Weergave ================= */
+const view = $('#view');
+const TABS = {
+  bewoner:[['home','Thuis','home'],['kaart','Kaart','map'],['berichten','Berichten','bell'],['melden','Melden','meld']],
+  handelaar:[['home','Mijn zaak','shop'],['kaart','Kaart','map'],['berichten','Berichten','bell'],['melden','Melden','meld']],
+  medewerker:[['home','Opdrachten','list'],['kaart','Kaart','map'],['inbox','Meldingen','inbox'],['berichten','Berichten','bell'],['melden','Melden','meld']]
+};
+function renderTabbar(){
+  const n = berichten(prof(), S.t).filter(b => !S.gelezen.has(gkey(b))).length;
+  $('#tabbar').innerHTML = TABS[S.rol].map(([k,l,i]) => `<button data-tab="${k}" class="${k==='melden'?'meld':''}" ${S.tab===k?'aria-current="page"':''}>${ic(i)}${l}${k==='berichten'&&n?`<span class="bdg">${n}</span>`:''}</button>`).join('');
+}
+function heroBlok(niv, titel, tekst, chips){
+  const icn = ['ok','omweg','half','nee'][niv];
+  return `<div class="card hero" style="--c:${KLEUR[niv]}"><div class="top"><div class="ring">${ic(icn)}</div><div><h2>${esc(titel)}</h2><p>${esc(tekst)}</p></div></div>${chips ? `<div class="chips">${chips}</div>` : ''}</div>`;
+}
+const totLabel = e => dagStr(e) === dagStr(S.t) ? 'tot '+hhmm(e) : 'tot '+datumKort(e)+' '+hhmm(e);
+function relDag(t){
+  const d = Math.round((at(dagStr(t)+'T12:00') - at(dagStr(S.t)+'T12:00')) / DAG);
+  return d === 0 ? 'vandaag' : d === 1 ? 'morgen' : d < 7 ? 'over '+d+' dagen' : datumKort(t);
+}
+function parkBlok(p, titel){
+  const rows = PARK.map(k => ({k, w:wandel(p.ll, k.ll), v:vrij(k, S.t)})).sort((a,b) => a.w - b.w);
+  return `<div class="card"><h3>${esc(titel)}</h3>${rows.map(({k,w,v}) => { const b = 1 - v/k.cap, c = b > .92 ? 'var(--crit)' : b > .8 ? 'var(--warn)' : 'var(--ok)';
+    return `<div class="park"><div class="pico">P</div><div style="flex:1;min-width:0"><b>${k.naam}</b><div class="m" style="font-size:13px;color:var(--muted)">${ic('walk','style="width:14px;height:14px;vertical-align:-2px"')} ${w} min wandelen</div><div class="bar" style="--c:${c}"><i style="width:${Math.round(b*100)}%"></i></div></div><div class="n"><b style="color:${c}">${v}</b><span>vrij van ${k.cap}</span></div></div>`; }).join('')}</div>`;
+}
+function komend(p){
+  const items = [];
+  SC.forEach(sc => { const rel = relatie(sc, p); if (!rel) return;
+    const o = voorkomens(sc, S.t, S.t + 14*DAG).find(o => o.s > S.t); if (o) items.push({sc, o, rel}); });
+  items.sort((a,b) => a.o.s - b.o.s);
+  return items;
+}
+function weekStrip(p){
+  let h = '';
+  for (let i=0;i<7;i++){
+    const ds = dagStr(S.t + i*DAG), a = at(ds+'T00:00'), b = a + DAG;
+    let niv = 0;
+    SC.forEach(sc => { const rel = relatie(sc, p); if (rel && voorkomens(sc, a, b).length) niv = Math.max(niv, niveauVan(sc, rel)); });
+    h += `<div class="${i?'':'nu'}" style="--c:${KLEUR[niv]}">${DAGEN[new Date(a).getDay()].slice(0,2)} ${new Date(a).getDate()}<i></i></div>`;
+  }
+  return `<div class="week">${h}</div>`;
+}
+function signalisatieNota(scId){
+  const k = Object.entries(S.taken).find(([id,v]) => v.st === 'klaar' && opdrachtSc(id) === scId);
+  return k ? `<span class="chip">signalisatie geplaatst ${hhmm(k[1].t)}</span>` : '';
+}
+const opdrachtSc = id => id.startsWith('w-') ? 'werken' : id.startsWith('k-') ? 'kerst' : id.startsWith('o-') ? 'oost' : null;
+
+function renderBewoner(){
+  const p = prof(), act = actief(S.t).map(a => ({...a, rel:relatie(a.sc, p)})).filter(a => a.rel).sort((a,b) => niveauVan(b.sc,b.rel) - niveauVan(a.sc,a.rel));
+  let h = `<div class="dag"><span>${datumLang(S.t)}</span><span class="live">LIVE</span></div>`;
+  if (!act.length){
+    const v = komend(p).find(x => dagStr(x.o.s) === dagStr(S.t));
+    h += heroBlok(0, 'Je geraakt vlot aan je deur', v ? 'Vandaag vanaf '+hhmm(v.o.s)+': '+v.sc.naam+'.' : 'Er is nu geen hinder op je route.');
+  } else {
+    const {sc, o, rel} = act[0], niv = niveauVan(sc, rel);
+    const titel = niv === 3 ? 'Met de auto geraak je niet tot aan je deur' : niv === 2 ? 'Je straat is nu een schoolstraat' : 'Je geraakt aan je deur via een omweg';
+    h += heroBlok(niv, titel, sc.tekst[rel] || sc.tekst.via,
+      `<span class="chip c" style="--c:${sc.k}">${esc(sc.type)}</span><span class="chip">${totLabel(o.e)}</span>${signalisatieNota(sc.id)}`);
+    if (niv === 3) h += `<div class="card"><h3>Te voet en met de fiets</h3><div class="row"><span class="dot"></span><div><b>Tot aan je deur</b><div class="m">${esc(sc.parkeer || 'Parkeer in de dichtstbijzijnde parking hieronder.')}</div></div></div></div>`;
+  }
+  const needPark = act.some(a => niveauVan(a.sc, a.rel) >= 2);
+  if (needPark) h += parkBlok(p, 'Hier kan je nu parkeren');
+  const up = komend(p);
+  h += `<div class="card"><h3>Komende 7 dagen</h3>${weekStrip(p)}</div>`;
+  h += `<div class="card"><h3>Gepland</h3>${up.length ? up.map(({sc,o,rel}) => `<div class="up" style="--c:${sc.k}"><div class="when">${relDag(o.s)}<br>${hhmm(o.s)}</div><div><b>${esc(sc.naam)}</b><div class="m">${esc(planTekst(sc, rel, o))}</div></div></div>`).join('') : '<p class="empty">De komende twee weken is er niets gepland in je buurt.</p>'}</div>`;
+  if (!needPark) h += parkBlok(p, 'Parkings in de buurt');
+  h += `<p class="src">Bijgewerkt ${hhmm(S.t)} · bron: verkeerscentrum Aarschot</p>`;
+  return h;
+}
+function handelRijen(p){
+  const act = actief(S.t).map(a => ({...a, rel:relatie(a.sc, p)})).filter(a => a.rel);
+  const r = { auto:['ja','Klanten met de auto kunnen tot bij je zaak rijden.', null], zacht:['ja','Te voet en met de fiets is je zaak vlot bereikbaar.', null], lever:['ja','Leveranciers kunnen normaal laden en lossen.', null] };
+  act.forEach(({sc, rel}) => { const src = rel === 'in' ? sc.handel : (sc.handelVia || {auto:['omweg', sc.tekst.via]});
+    if (src) Object.entries(src).forEach(([k,v]) => { if (NIV[v[0]] >= NIV[r[k][0]]) r[k] = [v[0], v[1], sc]; }); });
+  return r;
+}
+function renderHandelaar(){
+  const p = prof(), r = handelRijen(p), worst = Math.max(NIV[r.auto[0]], NIV[r.lever[0]]);
+  const titel = worst === 0 ? 'Je zaak is vlot bereikbaar' : NIV[r.auto[0]] === 3 ? 'Je zaak is bereikbaar te voet en met de fiets' : worst === 1 ? 'Je zaak is bereikbaar met een omweg' : 'Je zaak is beperkt bereikbaar';
+  const scA = r.auto[2] || r.lever[2];
+  const o = scA && actief(S.t).find(a => a.sc === scA)?.o;
+  let h = `<div class="dag"><span>${datumLang(S.t)}</span><span class="live">LIVE</span></div>`;
+  const vd = !scA && komend(p).find(x => dagStr(x.o.s) === dagStr(S.t));
+  h += heroBlok(worst, titel, scA ? scA.naam : vd ? 'Vandaag vanaf '+hhmm(vd.o.s)+': '+vd.sc.naam+'.'+(vd.sc.handel ? ' '+vd.sc.handel.lever[1] : '') : 'Er is nu geen hinder rond je zaak.', scA ? `<span class="chip c" style="--c:${scA.k}">${esc(scA.type)}</span>${o?`<span class="chip">${totLabel(o.e)}</span>`:''}` : '');
+  const rij = (icn, t, v) => `<div class="row" style="--c:${KLEUR[NIV[v[0]]]}"><span class="dot"></span><div><b>${ic(icn,'style="width:16px;height:16px;vertical-align:-3px;margin-right:4px"')}${t}</b><div class="m">${esc(v[1])}</div></div></div>`;
+  h += `<div class="card"><h3>Bereikbaarheid nu</h3>${rij('car','Klanten met de auto', r.auto)}${rij('walk','Klanten te voet en met de fiets', r.zacht)}${rij('truck','Leveranciers', r.lever)}</div>`;
+  h += `<button class="btn pri wide" data-act="share" style="margin-bottom:12px">Deel je bereikbaarheid met je klanten</button>`;
+  h += parkBlok(p, 'Parkings voor je klanten');
+  const up = komend(p);
+  h += `<div class="card"><h3>Gepland rond je zaak</h3>${up.length ? up.map(({sc,o}) => `<div class="up" style="--c:${sc.k}"><div class="when">${relDag(o.s)}<br>${hhmm(o.s)}</div><div><b>${esc(sc.naam)}</b><div class="m">${esc((sc.handel && sc.handel.lever[1]) || sc.tekst.via)}</div></div></div>`).join('') : '<p class="empty">De komende twee weken is er niets gepland rond je zaak.</p>'}</div>`;
+  h += `<p class="src">Bijgewerkt ${hhmm(S.t)} · bron: verkeerscentrum Aarschot</p>`;
+  return h;
+}
+function deelTekst(){
+  const p = prof(), r = handelRijen(p), park = PARK.map(k => ({k, w:wandel(p.ll, k.ll)})).sort((a,b) => a.w - b.w)[0];
+  let t = `${p.naam} is open en bereikbaar!\n`;
+  if (NIV[r.auto[0]] === 3) t += `Kom je met de auto? Parkeer in ${park.k.naam}, op ${park.w} minuten wandelen.\n`;
+  else if (NIV[r.auto[0]] >= 1) t += `Met de auto rijd je best via een omweg: ${r.auto[1].toLowerCase()}\n`;
+  t += `Te voet en met de fiets kom je tot aan onze deur.\n📍 ${p.sub} · live info in de app Bereikbaar Aarschot`;
+  return t;
+}
+function renderTaken(){
+  const ds = dagStr(S.t), L = opdrachten(ds).filter(k => S.t >= (k.zichtbaar || at(ds+'T00:00')));
+  const st = k => (S.taken[k.id] || {}).st || 'open';
+  const laat = k => st(k) !== 'klaar' && S.t > k.due;
+  let h = `<div class="dag"><span>${datumLang(S.t)}</span><span class="live">LIVE</span></div>`;
+  h += `<div class="tsum"><div><b>${L.filter(k=>st(k)!=='klaar').length}</b><span>te doen</span></div><div><b style="color:${L.some(laat)?'var(--crit)':'inherit'}">${L.filter(laat).length}</b><span>te laat</span></div><div><b>${L.filter(k=>st(k)==='klaar').length}</b><span>gereed</span></div></div>`;
+  if (!L.length) h += '<div class="card"><p class="empty">Geen opdrachten op dit moment.</p></div>';
+  L.forEach((k, i) => {
+    const s = st(k), open = S.open === k.id, chk = S.check[k.id] || [];
+    const lbl = s === 'klaar' ? 'gereed' : laat(k) ? 'te laat' : s === 'onderweg' ? 'onderweg' : 'open';
+    h += `<div class="task ${k.prio?'prio':''} ${s==='klaar'?'klaar':''}">
+      <button class="th" data-open="${k.id}" aria-expanded="${open}"><span class="due">${hhmm(k.due)}</span><span class="tt"><b>${esc(k.titel)}</b><span>${esc(k.plaats)}</span></span><span class="st ${lbl==='te laat'?'laat':''}">${lbl}</span></button>
+      ${open ? `<div class="tb">${k.tekst ? `<p style="margin:0 0 8px;font-size:13.5px">“${esc(k.tekst)}”</p>` : ''}
+        ${k.mat.map((m,j) => `<label class="chk"><input type="checkbox" data-chk="${k.id}" data-j="${j}" ${chk.includes(j)?'checked':''} ${s==='klaar'?'disabled':''}><span>${esc(m)}</span></label>`).join('')}
+        <div class="tact">${s === 'open' ? `<button class="btn pri sm" data-st="${k.id}" data-to="onderweg">Vertrek</button>` : s === 'onderweg' ? `<button class="btn ok sm" data-st="${k.id}" data-to="klaar">Gereed melden</button>` : ''}<button class="btn sm" data-kaart="${i}">Toon op kaart</button></div>
+        ${s === 'klaar' ? `<div class="note">✓ Gereed gemeld om ${hhmm(S.taken[k.id].t)}. ${k.melding ? 'De melder krijgt bericht.' : 'Het verkeerscentrum is verwittigd.'}</div>` : ''}
+      </div>` : ''}</div>`;
+  });
+  return h;
+}
+function meldKaart(m, toonDoor){
+  const st = stappen(m), cur = st.filter(s => s[1] <= S.t).length;
+  return `<div class="msg" style="--c:${cur===4?'var(--ok)':'var(--warn)'}"><div style="flex:1;min-width:0">
+    <div class="t">${m.id} · ${datumKort(m.t)} ${hhmm(m.t)}${toonDoor ? ' · '+(m.door==='seed'?'burger':esc(PBY[m.door]?.naam||'')) : ''}</div>
+    <b>${esc(m.cat)}</b><p>${esc(m.straat || 'locatie op de kaart')}${m.tekst ? ' · '+esc(m.tekst) : ''}</p>
+    <ol class="steps">${st.map((s,i) => `<li class="${i<cur?'done':''}">${s[0]}${i<cur?`<span class="tm">${hhmm(s[1])}</span>`:''}</li>`).join('')}</ol></div>
+    ${m.foto ? `<img class="thumb" src="${m.foto}" alt="Foto bij de melding">` : ''}</div>`;
+}
+function renderBerichten(){
+  const p = prof(), B = berichten(p, S.t);
+  let h = '';
+  if (p.rol !== 'medewerker') h += `<div class="segtabs"><button data-seg="berichten" aria-pressed="${S.seg==='berichten'}">Berichten</button><button data-seg="mijn" aria-pressed="${S.seg==='mijn'}">Mijn meldingen</button></div>`;
+  if (p.rol !== 'medewerker' && S.seg === 'mijn'){
+    const M = S.meldingen.filter(m => m.door === p.id && m.t <= S.t).sort((a,b) => b.t - a.t);
+    h += M.length ? M.map(m => meldKaart(m)).join('') : `<div class="card"><p class="empty">Je hebt nog niets gemeld. Zie je iets gevaarlijks of kapot op straat? Tik op Melden.</p><button class="btn pri" data-tab="melden" style="margin-top:10px">Iets melden</button></div>`;
+    return h;
+  }
+  h += B.length ? B.map(b => `<div class="msg ${S.gelezen.has(gkey(b))?'':'nieuw'}" style="--c:${b.c}"><div><div class="t">${relDag(b.t)} ${hhmm(b.t)}${S.gelezen.has(gkey(b))?'':'<span class="new">● nieuw</span>'}</div><b>${esc(b.titel)}</b><p>${esc(b.tekst)}</p></div></div>`).join('')
+    : '<div class="card"><p class="empty">Nog geen berichten. Je krijgt hier bericht zodra er iets gepland is in je buurt.</p></div>';
+  return h;
+}
+function renderInbox(){
+  const M = alleMeldingen().filter(m => m.t <= S.t).sort((a,b) => b.t - a.t).slice(0, 20);
+  return `<div class="dag"><span>Meldingen van burgers</span><span class="live">LIVE</span></div>` + (M.length ? M.map(m => meldKaart(m, true)).join('') : '<div class="card"><p class="empty">Nog geen meldingen.</p></div>');
+}
+
+/* ---------- melden ---------- */
+const meldView = $('#meldView');
+let mmap = null, mmark = null;
+function renderMelden(){
+  const f = S.form;
+  meldView.innerHTML = `
+    <div class="card"><h3>1 · Wat wil je melden?</h3><div class="cats">${CATS.map(([c,k]) => `<button data-cat="${esc(c)}" style="--c:${k}" aria-pressed="${f.cat===c}"><i></i>${esc(c)}</button>`).join('')}</div></div>
+    <div class="card"><h3>2 · Waar?</h3><div class="mapbox"><div id="mmap"></div></div><div class="where" id="where"></div></div>
+    <div class="card"><h3>3 · Wat zie je?</h3><textarea id="mtekst" placeholder="Bijvoorbeeld: het omleidingsbord ligt omver aan het kruispunt.">${esc(f.tekst)}</textarea>
+      <div class="foto" style="margin-top:10px"><label class="btn sm">📷 Foto toevoegen<input type="file" accept="image/*" capture="environment" id="mfoto"></label>${f.foto ? `<img class="thumb" src="${f.foto}" alt="Gekozen foto">` : '<span class="m" style="font-size:12.5px;color:var(--muted)">optioneel</span>'}</div>
+      <label class="tgl"><input type="checkbox" id="manon" ${f.anoniem?'checked':''}> Anoniem melden</label>
+      <button class="btn pri wide" id="msend" ${f.cat?'':'disabled'}>Verstuur melding</button></div>
+    <p class="src">Bij gevaar voor personen: bel 112.</p>`;
+  if (mmap){ mmap.remove(); mmap = null; }
+  const g = D.grb;
+  mmap = L.map('mmap', {zoomControl:false, attributionControl:false, minZoom:14, maxZoom:18, maxBounds:[[g.south,g.west],[g.north,g.east]]});
+  L.tileLayer('https://geo.api.vlaanderen.be/GRB/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=grb_bsk_grijs&STYLE=&FORMAT=image/png&TILEMATRIXSET=GoogleMapsVL&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}', {className:'map-bg', maxZoom:19}).addTo(mmap);
+  if (!f.ll) f.ll = prof().ll.slice();
+  mmap.setView(f.ll, 17);
+  mmark = L.marker(f.ll, {draggable:true, icon:L.divIcon({className:'mk', html:'<div class="mmeld">!</div>', iconSize:[22,22], iconAnchor:[11,11]})}).addTo(mmap);
+  const zet = ll => { f.ll = [ll.lat ?? ll[0], ll.lng ?? ll[1]]; mmark.setLatLng(f.ll); const s = dichtsteStraat(f.ll); $('#where').innerHTML = s ? `In de buurt van <b>${esc(s)}</b>. Versleep de pin of tik op de kaart.` : 'Versleep de pin of tik op de kaart.'; };
+  mmap.on('click', e => zet(e.latlng)); mmark.on('dragend', () => zet(mmark.getLatLng()));
+  zet(f.ll);
+}
+meldView.addEventListener('click', e => {
+  const c = e.target.closest('[data-cat]');
+  if (c){ S.form.cat = c.dataset.cat; meldView.querySelectorAll('[data-cat]').forEach(b => b.setAttribute('aria-pressed', b === c)); $('#msend').disabled = false; return; }
+  if (e.target.closest('#msend')) verstuur();
+});
+meldView.addEventListener('input', e => { if (e.target.id === 'mtekst') S.form.tekst = e.target.value; if (e.target.id === 'manon') S.form.anoniem = e.target.checked; });
+meldView.addEventListener('change', e => {
+  if (e.target.id !== 'mfoto' || !e.target.files[0]) return;
+  const img = new Image(), url = URL.createObjectURL(e.target.files[0]);
+  img.onload = () => { const s = Math.min(1, 320/Math.max(img.width, img.height)), cv = document.createElement('canvas');
+    cv.width = Math.round(img.width*s); cv.height = Math.round(img.height*s); cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+    S.form.foto = cv.toDataURL('image/jpeg', .7); URL.revokeObjectURL(url); const ll = S.form.ll; renderMelden(); S.form.ll = ll; };
+  img.src = url;
+});
+function verstuur(){
+  const f = S.form, nr = 'M-0'+(152 + S.meldingen.length);
+  S.meldingen.push({id:nr, t:S.t, cat:f.cat, ll:f.ll, straat:dichtsteStraat(f.ll), tekst:f.tekst.trim(), foto:f.foto, door:S.wie, anoniem:f.anoniem});
+  bewaar();
+  S.form = {cat:null, ll:null, tekst:'', foto:null, anoniem:false};
+  sheet(`<h2>Bedankt, je melding is verstuurd</h2><p>Je melding <b>${nr}</b> komt meteen binnen bij het verkeerscentrum. Een ploeg van de stad gaat ter plaatse. In <b>Berichten › Mijn meldingen</b> volg je wat ermee gebeurt.</p><button class="btn pri wide" data-sheet-go="mijn">Volg mijn melding</button>`);
+}
+
+/* ---------- kaart ---------- */
+let kmap = null, dyn = null, kaartSig = '';
+function initKaart(){
+  const g = D.grb;
+  kmap = L.map('kmap', {zoomControl:false, attributionControl:true, minZoom:14, maxZoom:18, zoomSnap:.5, maxBounds:[[g.south,g.west],[g.north,g.east]], maxBoundsViscosity:.8});
+  kmap.attributionControl.setPrefix(false).addAttribution('© Digitaal Vlaanderen (GRB) · © OpenStreetMap');
+  L.tileLayer('https://geo.api.vlaanderen.be/GRB/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=grb_bsk_grijs&STYLE=&FORMAT=image/png&TILEMATRIXSET=GoogleMapsVL&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}', {className:'map-bg', maxZoom:19}).addTo(kmap);
+  dyn = L.layerGroup().addTo(kmap);
+}
+function lijn(naam, opt){ const l = LINES[naam]; if (!l) return; L.polyline(l, {weight:opt.weight+4, color:'#fff', opacity:.9, interactive:false, lineCap:'round'}).addTo(dyn);
+  L.polyline(l, {lineCap:'round', ...opt}).addTo(dyn).bindTooltip(esc(naam), {sticky:true}); }
+function updateKaart(force){
+  const sig = S.wie+'|'+Math.floor(S.t/(5*MIN))+'|'+S.ver;
+  if (!force && sig === kaartSig) return; kaartSig = sig;
+  dyn.clearLayers();
+  const p = prof(), act = actief(S.t), actIds = new Set(act.map(a => a.sc.id));
+  SC.forEach(sc => { if (actIds.has(sc.id)) return; if (voorkomens(sc, S.t, S.t + 7*DAG).length) sc.straten.forEach(s => lijn(s, {weight:4, color:'#cf3329', opacity:.55, dashArray:'2 7'})); });
+  act.forEach(({sc}) => { sc.omleiding.forEach(s => lijn(s, {weight:5, color:'#2f6fd6', opacity:.9, dashArray:'10 7'})); });
+  act.forEach(({sc}) => { sc.straten.forEach(s => lijn(s, {weight:6, color:'#cf3329', opacity:.95})); (sc.hinder||[]).forEach(s => lijn(s, {weight:6, color:'#f08a24', opacity:.95})); });
+  PARK.forEach(k => L.marker(k.ll, {icon:L.divIcon({className:'mk', html:`<div class="mpark">P<small>${vrij(k, S.t)}</small></div>`, iconSize:null, iconAnchor:[22,12]})}).addTo(dyn).bindTooltip(`${k.naam}: ${vrij(k, S.t)} vrije plaatsen`, {direction:'top'}));
+  if (p.rol === 'medewerker'){
+    const ds = dagStr(S.t);
+    opdrachten(ds).filter(k => S.t >= (k.zichtbaar || at(ds+'T00:00'))).forEach(k => { const st = (S.taken[k.id]||{}).st;
+      L.marker(k.ll, {icon:L.divIcon({className:'mk', html:`<div class="mtask ${k.prio?'prio':''} ${st==='klaar'?'klaar':''}">${hhmm(k.due)}</div>`, iconSize:null, iconAnchor:[24,12]})}).addTo(dyn).bindTooltip(esc(k.titel), {direction:'top'}); });
+  } else {
+    L.marker(p.ll, {icon:L.divIcon({className:'mk', html:`<div class="mhome">${ic(p.rol==='handelaar'?'shop':'home')}</div>`, iconSize:[30,30], iconAnchor:[15,32]})}).addTo(dyn).bindTooltip(esc(p.rol==='handelaar' ? p.naam : 'Thuis'), {direction:'top', offset:[0,-28]});
+  }
+  alleMeldingen().filter(m => m.t <= S.t && (p.rol === 'medewerker' || m.door === p.id)).forEach(m => { const ok = stappen(m)[3][1] <= S.t;
+    if (ok && p.rol === 'medewerker' && S.t - stappen(m)[3][1] > 60*MIN) return;
+    L.marker(m.ll, {icon:L.divIcon({className:'mk', html:`<div class="mmeld ${ok?'ok':''}">${ok?'✓':'!'}</div>`, iconSize:[22,22], iconAnchor:[11,11]})}).addTo(dyn).bindTooltip(`${m.id} · ${esc(m.cat)}`, {direction:'top'}); });
+  $('#legend').innerHTML = `<span><i style="border-color:#cf3329"></i>afgesloten</span><span><i style="border-color:#2f6fd6;border-top-style:dashed"></i>omleiding</span><span><i style="border-color:#f08a24"></i>file</span><span><i style="border-color:#cf3329;border-top-style:dotted;opacity:.6"></i>gepland (7 dagen)</span>`;
+}
+
+/* ---------- sheet ---------- */
+function sheet(html){ const s = $('#sheet'); s.innerHTML = `<div class="in" role="dialog" aria-modal="true">${html}</div>`; s.hidden = false; }
+$('#sheet').addEventListener('click', e => {
+  const s = $('#sheet');
+  if (e.target === s){ s.hidden = true; return; }
+  const go = e.target.closest('[data-sheet-go]'); if (go){ s.hidden = true; S.tab = 'berichten'; S.seg = go.dataset.sheetGo; render(true); return; }
+  const w = e.target.closest('[data-wie]'); if (w){ s.hidden = true; kiesWie(w.dataset.wie); return; }
+  if (e.target.closest('[data-copy]')){ try{ navigator.clipboard.writeText(deelTekst()); e.target.textContent = 'Gekopieerd ✓'; }catch(err){ e.target.textContent = 'Kopiëren lukt niet in deze browser'; } return; }
+  if (e.target.closest('[data-close]')) s.hidden = true;
+});
+$('#who').addEventListener('click', () => sheet(`<h2>Wissel van gebruiker</h2><p style="color:var(--muted);font-size:13px">In de echte app heeft elke gebruiker zijn eigen profiel. Hier wissel je om de demo te tonen.</p><div class="plist">${
+  ['bewoner','handelaar','medewerker'].map(r => `<h4>${r === 'medewerker' ? 'Stad' : ROLL[r]}</h4>` + PROF.filter(p => p.rol === r).map(p => `<button data-wie="${p.id}" aria-pressed="${p.id===S.wie}"><b>${esc(p.naam)}</b><span>${esc(p.sub)}</span></button>`).join('')).join('')}</div>`));
+
+/* ---------- render ---------- */
+let viewSig = '';
+function render(force){
+  const p = prof();
+  $('#hk').textContent = p.rol === 'bewoner' ? 'Bewoner · '+p.sub : p.rol === 'handelaar' ? 'Handelaar · '+p.sub : ROLL.medewerker;
+  $('#ht').textContent = p.naam;
+  renderTabbar();
+  const tab = S.tab;
+  $('#view').hidden = tab === 'kaart' || tab === 'melden';
+  $('#kaartView').hidden = tab !== 'kaart';
+  $('#meldView').hidden = tab !== 'melden';
+  if (tab === 'kaart'){
+    if (!kmap) initKaart();
+    kmap.invalidateSize();
+    if (force){ kmap.setView(S.focus || p.ll, S.focus ? 16.5 : 15.5); S.focus = null; }
+    updateKaart(force);
+    return;
+  }
+  if (tab === 'melden'){ if (force){ renderMelden(); requestAnimationFrame(() => mmap && mmap.invalidateSize()); } return; }
+  const sig = [S.wie, tab, S.seg, S.open, Math.floor(S.t/MIN), S.ver].join('|');
+  if (!force && sig === viewSig) return; viewSig = sig;
+  const y = view.scrollTop;
+  view.innerHTML = tab === 'home' ? (p.rol === 'bewoner' ? renderBewoner() : p.rol === 'handelaar' ? renderHandelaar() : renderTaken())
+    : tab === 'inbox' ? renderInbox() : renderBerichten();
+  view.scrollTop = force ? 0 : y;
+  if (tab === 'berichten' && S.seg === 'berichten'){
+    const B = berichten(p, S.t); let nieuw = false;
+    B.forEach(b => { if (!S.gelezen.has(gkey(b))){ S.gelezen.add(gkey(b)); nieuw = true; } });
+    if (nieuw){ store.set('gelezen', [...S.gelezen]); setTimeout(renderTabbar, 1500); }
+  }
+}
+function kiesWie(id){ S.wie = id; S.rol = PBY[id].rol; S.tab = 'home'; S.seg = 'berichten'; S.open = null; S.form = {cat:null, ll:null, tekst:'', foto:null, anoniem:false};
+  store.set('wie', id); kaartSig = ''; $('#push').hidden = true; $('#sheet').hidden = true; syncRegie(); render(true); }
+
+view.addEventListener('click', e => {
+  const t = e.target;
+  const o = t.closest('[data-open]'); if (o){ S.open = S.open === o.dataset.open ? null : o.dataset.open; render(true); return; }
+  const st = t.closest('[data-st]'); if (st){ S.taken[st.dataset.st] = {st:st.dataset.to, t:S.t}; bewaar(); render(); return; }
+  const k = t.closest('[data-kaart]'); if (k){ const L2 = opdrachten(dagStr(S.t)).filter(x => S.t >= (x.zichtbaar || at(dagStr(S.t)+'T00:00'))); S.focus = L2[+k.dataset.kaart].ll; S.tab = 'kaart'; render(true); return; }
+  const sg = t.closest('[data-seg]'); if (sg){ S.seg = sg.dataset.seg; render(true); return; }
+  const tb = t.closest('[data-tab]'); if (tb){ S.tab = tb.dataset.tab; render(true); return; }
+  if (t.closest('[data-act="share"]')) sheet(`<h2>Deel met je klanten</h2><p style="color:var(--muted);font-size:13px">Een kant-en-klare tekst voor je website, sociale media of het raam van je zaak. Hij volgt de actuele toestand.</p><div class="share">${esc(deelTekst())}</div><button class="btn pri wide" data-copy>Kopieer tekst</button>`);
+});
+view.addEventListener('change', e => { const c = e.target.closest('[data-chk]'); if (!c) return;
+  const id = c.dataset.chk, j = +c.dataset.j, a = new Set(S.check[id] || []); c.checked ? a.add(j) : a.delete(j); S.check[id] = [...a]; bewaar(); });
+$('#tabbar').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (!b) return; S.tab = b.dataset.tab; render(true); });
+
+/* ---------- push ---------- */
+let pushTimer = null;
+function push(b){
+  const el = $('#push');
+  el.innerHTML = `<div class="logo">${ic('bell')}</div><div style="min-width:0;flex:1"><div class="pk"><span>BEREIKBAAR AARSCHOT</span><span>nu</span></div><b>${esc(b.titel)}</b><p>${esc(b.tekst)}</p></div>`;
+  el.hidden = false; el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
+  el.onclick = () => { el.hidden = true; S.tab = b.tab || 'berichten'; S.seg = 'berichten'; render(true); };
+  clearTimeout(pushTimer); pushTimer = setTimeout(() => el.hidden = true, 6000);
+}
+
+/* ---------- regie ---------- */
+const momSel = $('#momSel'), wieSel = $('#wieSel');
+momSel.innerHTML = MOMENTEN.map((m,i) => `<option value="${i}">${esc(m.l)}</option>`).join('');
+function syncRegie(){
+  document.querySelectorAll('#rolSeg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.rol === S.rol));
+  wieSel.innerHTML = PROF.filter(p => p.rol === S.rol).map(p => `<option value="${p.id}" ${p.id===S.wie?'selected':''}>${esc(p.naam)} · ${esc(p.sub)}</option>`).join('');
+  document.querySelectorAll('#spdSeg button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.s === S.speed));
+}
+function kiesMoment(i){
+  const m = MOMENTEN[i]; S.t = at(m.t); $('#hint').innerHTML = `<b>Wat je nu ziet</b>${esc(m.hint)}`;
+  kiesWie(m.wie); vorig = S.t; klok();
+}
+$('#rolSeg').addEventListener('click', e => { const b = e.target.closest('[data-rol]'); if (!b) return; kiesWie(PROF.find(p => p.rol === b.dataset.rol).id); });
+wieSel.addEventListener('change', () => kiesWie(wieSel.value));
+momSel.addEventListener('change', () => kiesMoment(+momSel.value));
+$('#spdSeg').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (!b) return; S.speed = +b.dataset.s; syncRegie(); });
+$('#reset').addEventListener('click', () => { ['meldingen','taken','check','gelezen'].forEach(k => store.del(k));
+  S.meldingen = []; S.taken = {}; S.check = {}; S.gelezen = new Set(); S.ver++; kiesMoment(+momSel.value); });
+if (window.innerWidth <= 820) $('#regie').removeAttribute('open');
+
+/* ---------- klok ---------- */
+let vorig = S.t, last = performance.now();
+function klok(){
+  $('#sbt').textContent = hhmm(S.t);
+  $('#rcTime').textContent = hhmm(S.t); $('#rcDate').textContent = datumLang(S.t);
+  $('#rgSum').textContent = datumKort(S.t)+' '+hhmm(S.t);
+}
+setInterval(() => {
+  const now = performance.now(), dt = Math.min(2000, now - last); last = now;
+  if (!S.speed) return;
+  S.t += dt * S.speed;
+  const nieuw = berichten(prof(), S.t).filter(b => b.t > vorig && !S.gelezen.has(gkey(b)));
+  vorig = S.t;
+  if (nieuw.length) push(nieuw[0]);
+  klok(); render(false);
+}, 250);
+
+kiesMoment(0);
+})();
+</script>
+
+</html>
