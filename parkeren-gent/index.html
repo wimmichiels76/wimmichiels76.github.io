@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Parkeren Gent live</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Indeling: kaart links, garagelijst rechts; bovenaan de stadstotalen, onderaan het verloop van de gekozen garage */
+:root{
+  --bg:#f4f6f7; --panel:#ffffff; --fg:#1b2428; --muted:#5d6b71; --line:#dde3e6;
+  --accent:#0f6e84; --ok:#2e8b57; --warn:#d08a12; --crit:#c0392b; --track:#e6ebee;
+  --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#12181b; --panel:#1a2226; --fg:#e4eaec; --muted:#93a2a8; --line:#2b363b;
+  --accent:#4fb3c9; --ok:#4cbb7f; --warn:#e3a53a; --crit:#e5604f; --track:#28333a; color-scheme:dark}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font:14px/1.45 var(--sans);display:flex;flex-direction:column}
+header{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 32px;padding:14px max(16px,2vw);border-bottom:1px solid var(--line);background:var(--panel)}
+h1{font-size:20px;font-weight:600;margin:0;letter-spacing:-.01em}
+.sub{color:var(--muted);font-size:12.5px}
+.kpis{display:flex;gap:28px;flex-wrap:wrap;margin-left:auto}
+.kpi b{display:block;font:500 22px/1.1 var(--mono);font-variant-numeric:tabular-nums}
+.kpi span{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.live{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ok)}
+.dot.stale{background:var(--warn)} .dot.err{background:var(--crit)}
+main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 420px;min-height:0}
+#map{min-height:360px;background:var(--track)}
+aside{border-left:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;min-height:0}
+.tools{display:flex;gap:6px;padding:10px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.tools button{font:12px var(--sans);padding:4px 10px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--fg);cursor:pointer}
+.tools button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}
+#list{overflow:auto;flex:1}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:10px 14px;border-bottom:1px solid var(--line);cursor:pointer}
+.row:hover,.row.sel{background:color-mix(in srgb,var(--accent) 9%,transparent)}
+.row:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.name{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip{font-size:10.5px;padding:1px 6px;border-radius:4px;border:1px solid var(--line);color:var(--muted);margin-left:6px;vertical-align:1px}
+.chip.lez{border-color:var(--accent);color:var(--accent)}
+.free{font:500 15px var(--mono);font-variant-numeric:tabular-nums;text-align:right}
+.free small{color:var(--muted);font-size:11px;font-weight:400}
+.bar{grid-column:1/-1;height:6px;border-radius:3px;background:var(--track);overflow:hidden}
+.bar i{display:block;height:100%;border-radius:3px}
+.meta{grid-column:1/-1;display:flex;justify-content:space-between;gap:8px;color:var(--muted);font-size:11.5px}
+.meta svg{flex:none}
+#detail{border-top:1px solid var(--line);padding:12px 14px}
+#detail h2{font-size:14px;margin:0 0 2px;font-weight:600}
+#chart{width:100%;height:150px;display:block}
+.note{font-size:11.5px;color:var(--muted)}
+.leaflet-container{font-family:var(--sans)}
+.leaflet-popup-content{margin:10px 12px;font-size:13px}
+.miv{width:12px;height:12px;border:2px solid #fff;transform:rotate(45deg);box-shadow:0 0 0 1px rgba(0,0,0,.35);cursor:pointer}
+.miv.sel{outline:2px solid var(--fg);outline-offset:1px}
+.legend{background:var(--panel);color:var(--fg);padding:6px 8px;border-radius:6px;font-size:11px;line-height:1.6;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.legend i{display:inline-block;width:10px;height:10px;margin-right:5px;vertical-align:-1px}
+.legend .r{border-radius:50%} .legend .d{transform:rotate(45deg);width:8px;height:8px;margin:0 6px 0 1px}
+footer{padding:6px max(16px,2vw);font-size:11px;color:var(--muted);border-top:1px solid var(--line);background:var(--panel)}
+footer a{color:var(--accent)}
+@media (max-width:860px){main{grid-template-columns:1fr;grid-template-rows:45vh auto}aside{border-left:0}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Parkeren Gent live</h1>
+    <div class="sub">Bezetting van de parkeergarages en P+R, open data van Stad Gent</div>
+    <div class="live"><span class="dot" id="dot"></span><span id="stamp">laden…</span></div>
+  </div>
+  <div class="kpis">
+    <div class="kpi"><b id="kFree">–</b><span>vrije plaatsen</span></div>
+    <div class="kpi"><b id="kOcc">–</b><span>bezetting</span></div>
+    <div class="kpi"><b id="kLez">–</b><span>vrij binnen LEZ</span></div>
+    <div class="kpi"><b id="kFull">–</b><span>garages &gt; 90 %</span></div>
+    <div class="kpi" id="kMivBox" hidden><b id="kMiv">–</b><span>vtg/u op toegang Zuid (B401)</span></div>
+  </div>
+</header>
+<main>
+  <div id="map" role="region" aria-label="Kaart met parkeergarages"></div>
+  <aside>
+    <div class="tools" role="group" aria-label="Filter">
+      <button id="fAll" aria-pressed="true">Alle</button>
+      <button id="fLez" aria-pressed="false">In LEZ</button>
+      <button id="fOut" aria-pressed="false">Buiten LEZ / P+R</button>
+      <button id="sortBtn" aria-pressed="false" title="Sorteer op bezetting">Sorteer op bezetting</button>
+      <button id="mivBtn" aria-pressed="true" hidden title="Toon de MIV-meetpunten">Verkeer (MIV)</button>
+    </div>
+    <div id="list"></div>
+    <div id="detail">
+      <h2 id="dTitle">Stad Gent, alle garages met historiek</h2>
+      <div class="note" id="dNote">Bezetting de voorbije 3 uur (minuutwaarden)</div>
+      <svg id="chart" viewBox="0 0 400 150" preserveAspectRatio="none" role="img" aria-label="Verloop bezetting"></svg>
+    </div>
+  </aside>
+</main>
+<footer>Bron: <a href="https://data.stad.gent/explore/dataset/bezetting-parkeergarages-real-time/" target="_blank" rel="noopener">data.stad.gent</a> (live + "recente bezetting" per garage). Verkeer: <a href="https://www.vlaanderen.be/datavindplaats/catalogus/meten-in-vlaanderen-minuutwaarden-verkeersmetingen" target="_blank" rel="noopener">Meten in Vlaanderen</a>, minuutwaarden. Achtergrond: GRB-basiskaart grijs, Digitaal Vlaanderen. Vernieuwt elke minuut. <span id="mivNote"></span></footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const API = "https://data.stad.gent/api/explore/v2.1/catalog/datasets/";
+// Naam in de live feed -> dataset met de recente bezetting (laatste ~3 uur, per minuut)
+const HIST = {
+  "Reep":"recente-bezetting-parking-reep-gent",
+  "Ledeberg":"recente-bezetting-parking-ledeberg-gent",
+  "Dok noord":"recente-bezetting-parking-doknoord-gent",
+  "Vrijdagmarkt":"recente-bezetting-parking-vrijdagmarkt",
+  "Ramen":"recente-bezetting-parking-ramen-gent",
+  "Tolhuis":"recente-bezetting-parking-tolhuis-gent",
+  "Sint-Pietersplein":"recente-bezetting-parking-sint-pietersplein-gent",
+  "Sint-Michiels":"recente-bezetting-parking-sint-michiels-gent",
+  "Savaan":"recente-bezetting-parking-savaanstraat-gent"
+};
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const occColor = p => p >= 90 ? css("--crit") : p >= 70 ? css("--warn") : css("--ok");
+const fmt = n => n.toLocaleString("nl-BE");
+const hhmm = d => d.toLocaleTimeString("nl-BE",{hour:"2-digit",minute:"2-digit",timeZone:"Europe/Brussels"});
+const esc = s => String(s ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+let garages = [], hist = {}, filter = "all", sortOcc = false, selected = null, markers = {};
+
+// Kaart met GRB-achtergrond (WMTS, GoogleMapsVL = webmercator-tegels)
+const map = L.map("map",{zoomControl:true}).setView([51.045,3.725],13);
+L.tileLayer("https://geo.api.vlaanderen.be/GRB/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=grb_bsk_grijs&STYLE=&FORMAT=image/png&TILEMATRIXSET=GoogleMapsVL&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}",
+  {maxZoom:19,attribution:"GRB © Digitaal Vlaanderen"}).addTo(map);
+
+async function getJSON(url){ const r = await fetch(url,{cache:"no-store"}); if(!r.ok) throw new Error(r.status); return r.json(); }
+
+async function loadLive(){
+  const j = await getJSON(API+"bezetting-parkeergarages-real-time/records?limit=100");
+  garages = j.results.map(r => ({
+    name:r.name, total:r.totalcapacity, free:Math.max(0,r.availablecapacity),
+    occ: r.totalcapacity ? Math.round(100*(1-r.availablecapacity/r.totalcapacity)) : 0,
+    lez: /in LEZ/i.test(r.categorie||""), pr: /P\+R|Loop/i.test(r.name) || r.freeparking===1,
+    open: r.isopennow===1 && r.temporaryclosed!==1, upd:new Date(r.lastupdate),
+    lat:r.location?.lat, lon:r.location?.lon, url:r.urllinkaddress, op:r.operatorinformation, text:r.text
+  }));
+  // live waarde ook achteraan de historiek plakken
+  for(const g of garages){
+    const h = hist[g.name] || (hist[g.name] = []);
+    if(!h.length || g.upd > h[h.length-1].t) h.push({t:g.upd, free:g.free, total:g.total});
+  }
+}
+async function loadHist(){
+  await Promise.all(Object.entries(HIST).map(async ([name,ds])=>{
+    try{
+      const j = await getJSON(API+ds+"/records?limit=100&order_by=datetime%20desc");
+      let rows = j.results.map(r=>({t:new Date(r.datetime),free:Math.max(0,r.availablespaces),total:r.numberofspaces}));
+      if(j.total_count>100){
+        const j2 = await getJSON(API+ds+"/records?limit=100&offset=100&order_by=datetime%20desc");
+        rows = rows.concat(j2.results.map(r=>({t:new Date(r.datetime),free:Math.max(0,r.availablespaces),total:r.numberofspaces})));
+      }
+      rows.sort((a,b)=>a.t-b.t);
+      const old = hist[name] || [];
+      const last = rows.length ? rows[rows.length-1].t : 0;
+      hist[name] = rows.concat(old.filter(o=>o.t>last));
+    }catch(e){ /* garage zonder historiek: enkel live */ }
+  }));
+}
+
+function visible(){
+  let g = garages.filter(x => filter==="all" || (filter==="lez" ? x.lez : !x.lez));
+  return g.sort(sortOcc ? (a,b)=>b.occ-a.occ : (a,b)=>a.name.localeCompare(b.name,"nl"));
+}
+
+function spark(h){
+  if(!h || h.length<3) return "";
+  const w=90,ht=18, pts=h.slice(-120), t0=pts[0].t, t1=pts[pts.length-1].t||t0+1;
+  const d = pts.map((p,i)=>`${i?"L":"M"}${((p.t-t0)/(t1-t0||1)*w).toFixed(1)},${(ht-(1-p.free/p.total)*ht).toFixed(1)}`).join("");
+  return `<svg width="${w}" height="${ht}" viewBox="0 0 ${w} ${ht}" aria-hidden="true"><path d="${d}" fill="none" stroke="${css("--accent")}" stroke-width="1.3"/></svg>`;
+}
+
+function renderKpis(){
+  const tot = garages.reduce((s,g)=>s+g.total,0), free = garages.reduce((s,g)=>s+g.free,0);
+  kFree.textContent = fmt(free);
+  kOcc.textContent = tot ? Math.round(100*(1-free/tot))+" %" : "–";
+  kLez.textContent = fmt(garages.filter(g=>g.lez).reduce((s,g)=>s+g.free,0));
+  kFull.textContent = garages.filter(g=>g.occ>=90).length;
+  const newest = new Date(Math.max(...garages.map(g=>g.upd)));
+  const age = (Date.now()-newest)/60000;
+  stamp.textContent = `laatste meting ${hhmm(newest)} · ${garages.length} locaties`;
+  dot.className = "dot" + (age>10 ? " stale" : "");
+}
+
+function renderList(){
+  list.innerHTML = visible().map(g=>`
+    <div class="row${selected===g.name?" sel":""}" tabindex="0" data-n="${esc(g.name)}">
+      <div class="name">${esc(g.name)}<span class="chip${g.lez?" lez":""}">${g.lez?"LEZ":"buiten LEZ"}</span>${g.open?"":'<span class="chip">gesloten</span>'}</div>
+      <div class="free">${fmt(g.free)} <small>/ ${fmt(g.total)}</small></div>
+      <div class="bar"><i style="width:${g.occ}%;background:${occColor(g.occ)}"></i></div>
+      <div class="meta"><span>${g.occ} % bezet · ${esc(g.op||"")}</span>${spark(hist[g.name])}</div>
+    </div>`).join("");
+  list.querySelectorAll(".row").forEach(el=>{
+    const pick=()=>select(el.dataset.n,true);
+    el.onclick=pick; el.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();pick();}};
+  });
+}
+
+function renderMap(){
+  const names = new Set(visible().map(g=>g.name));
+  for(const g of garages){
+    if(g.lat==null) continue;
+    const r = 8 + Math.sqrt(g.total)/2.2;
+    const html = `<b>${esc(g.name)}</b><br>${fmt(g.free)} vrij van ${fmt(g.total)} (${g.occ} % bezet)<br><span style="color:${css("--muted")}">${g.lez?"binnen":"buiten"} LEZ · update ${hhmm(g.upd)}</span>${g.text?`<br><i>${esc(g.text)}</i>`:""}${/^https:\/\//.test(g.url||"")?`<br><a href="${esc(g.url)}" target="_blank" rel="noopener">info</a>`:""}`;
+    let m = markers[g.name];
+    if(!m){
+      m = markers[g.name] = L.circleMarker([g.lat,g.lon],{weight:2,fillOpacity:.85}).addTo(map);
+      m.on("click",()=>select(g.name,false));
+    }
+    m.setRadius(r).setStyle({color:"#fff",fillColor:occColor(g.occ),opacity:names.has(g.name)?1:.15,fillOpacity:names.has(g.name)?.85:.12}).bindPopup(html);
+  }
+}
+
+// ---------- MIV-verkeer (via miv_proxy.py; ontbreekt die, dan blijft de laag weg) ----------
+let miv = null, mivOn = true, selMiv = null, mivMarkers = {};
+const spdColor = v => v==null ? css("--muted") : v < 30 ? css("--crit") : v < 70 ? css("--warn") : css("--ok");
+const lastOf = id => { const r = miv?.reeksen[id]; return r && r.length ? r[r.length-1] : null; };
+const hoofdbaan = l => l.richting==="0001" || l.richting==="0002";
+const richting = l => `${l.weg}${l.richting==="0001"?" heen":l.richting==="0002"?" terug":" op-/afrit"}`;
+
+async function loadMiv(){
+  try{ miv = await getJSON("miv.json"); }
+  catch(e){ miv = null; }
+  const ok = !!(miv && miv.locaties.length);
+  mivBtn.hidden = !ok; kMivBox.hidden = !ok;
+  mivNote.textContent = ok ? (miv.status.fout ? "MIV: laatste ophaling mislukt." : "")
+                           : "MIV-verkeerslaag: alleen in de lokale versie met miv_proxy.py.";
+}
+
+function renderMiv(){
+  if(!miv) return;
+  // stadsindicator: som van de B401-locaties (toegang Gent-Zuid), laatste minuut
+  const b = miv.locaties.filter(l=>l.weg==="B401" && l.naam==="Gent Zuid-park" && hoofdbaan(l)).map(l=>lastOf(l.id)).filter(Boolean);
+  kMiv.textContent = b.length ? fmt(b.reduce((s,p)=>s+p.q,0)) : "–";
+  for(const l of miv.locaties){
+    const p = lastOf(l.id);
+    let m = mivMarkers[l.id];
+    if(!m){
+      m = mivMarkers[l.id] = L.marker([l.lat,l.lon],{icon:L.divIcon({className:"",html:'<div class="miv"></div>',iconSize:[12,12]}),keyboard:false});
+      m.on("click",()=>selectMiv(l.id));
+    }
+    const col = spdColor(p?.v), s = hoofdbaan(l) ? 12 : 8;
+    m.setIcon(L.divIcon({className:"",iconSize:[s,s],html:`<div class="miv${selMiv===l.id?" sel":""}" style="background:${col};width:${s}px;height:${s}px"></div>`}));
+    m.bindTooltip(`<b>${esc(l.naam)}</b><br>${esc(richting(l))} · ${l.stroken} stroken<br>${p?`${fmt(p.q)} vtg/u · ${p.v??"–"} km/u · ${p.q?Math.round(100*p.vracht/p.q):0} % vracht<br><span style="color:${css("--muted")}">minuut ${esc(p.t.slice(11,16))}</span>`:"geen geldige meting"}`,{direction:"top",offset:[0,-6]});
+    if(mivOn) m.addTo(map); else m.remove();
+  }
+}
+
+function selectMiv(id){
+  selMiv = selMiv===id ? null : id; selected = null;
+  renderList(); renderMiv(); renderChart();
+}
+
+mivBtn.onclick=()=>{ mivOn=!mivOn; mivBtn.setAttribute("aria-pressed",mivOn); legendEl.hidden = !mivOn; renderMiv(); };
+
+function select(name,fly){
+  selMiv = null;
+  selected = selected===name ? null : name;
+  if(miv) renderMiv();
+  renderList(); renderChart();
+  if(selected && fly){ const g=garages.find(x=>x.name===name); if(g?.lat){ map.flyTo([g.lat,g.lon],15,{duration:.6}); markers[name]?.openPopup(); } }
+}
+
+function renderChart(){
+  const W=400,H=150,pl=30,pr=6,pt=8,pb=20;
+  let series, title, note, unit = "%";
+  if(selMiv){
+    const l = miv.locaties.find(x=>x.id===selMiv), r = miv.reeksen[selMiv] || [];
+    series = r.map(p=>({t:new Date(p.t),v:p.q}));
+    const p = r[r.length-1];
+    title = `${l.naam} (${richting(l)})`; unit = " vtg/u";
+    note = `Intensiteit per minuut, omgerekend naar vtg/u${p?` · nu ${p.v??"–"} km/u`:""} · historiek groeit zolang de proxy draait`;
+  }else if(selected){
+    series = (hist[selected]||[]).map(p=>({t:p.t,v:100*(1-p.free/p.total)}));
+    title = selected; note = HIST[selected] ? "Bezetting de voorbije 3 uur (minuutwaarden)" : "Geen historiek-dataset: verloop sinds deze pagina openstaat";
+  }else{
+    // stadsreeks: per minuut som over garages met historiek
+    const names = Object.keys(HIST).filter(n=>hist[n]?.length);
+    // per minuut de laatst gekende waarde van elke garage (forward fill), vanaf het moment dat alle garages data hebben
+    const per = names.map(n=>{ const m=new Map(); for(const p of hist[n]) m.set(Math.floor(p.t/60000),p); return m; });
+    const k0 = Math.max(...per.map(m=>Math.min(...m.keys()))), k1 = Math.max(...per.map(m=>Math.max(...m.keys())));
+    const lastP = per.map(m=>{ let best=null; for(const [k,p] of m) if(k<=k0 && (!best||k>best.k)) best={k,p}; return best?.p; });
+    series = [];
+    for(let k=k0; k<=k1 && names.length; k++){
+      let f=0,t=0;
+      per.forEach((m,i)=>{ if(m.has(k)) lastP[i]=m.get(k); if(lastP[i]){ f+=lastP[i].free; t+=lastP[i].total; } });
+      if(t) series.push({t:new Date(k*60000),v:100*(1-f/t)});
+    }
+    title = "Stad Gent, garages met historiek"; note = `Gewogen bezetting van ${names.length} garages, de voorbije 3 uur`;
+  }
+  dTitle.textContent = title; dNote.textContent = note;
+  if(series.length<2){ chart.innerHTML = `<text x="${W/2}" y="${H/2}" text-anchor="middle" fill="${css("--muted")}" font-size="12">Nog te weinig metingen</text>`; return; }
+  const t0=+series[0].t, t1=+series[series.length-1].t;
+  let lo, hi, stepY;
+  if(unit==="%"){
+    lo = Math.max(0,Math.floor(Math.min(...series.map(s=>s.v))/10)*10-10); hi = Math.min(100,Math.ceil(Math.max(...series.map(s=>s.v))/10)*10+10);
+    stepY = hi-lo>40?20:10;
+  }else{
+    const mx = Math.max(60,...series.map(s=>s.v)), mag = 10**Math.floor(Math.log10(mx/4));
+    stepY = [1,2,5,10].map(f=>f*mag).find(s=>mx/s<=5); lo = 0; hi = Math.ceil(mx/stepY)*stepY;
+  }
+  const x = t => pl+(t-t0)/(t1-t0||1)*(W-pl-pr), y = v => pt+(1-(v-lo)/(hi-lo||1))*(H-pt-pb);
+  let g = "";
+  for(let v=lo; v<=hi; v+=stepY){
+    g += `<line x1="${pl}" x2="${W-pr}" y1="${y(v)}" y2="${y(v)}" stroke="${css("--line")}" stroke-width="1" vector-effect="non-scaling-stroke"/><text x="${pl-4}" y="${y(v)+3}" text-anchor="end" font-size="9" fill="${css("--muted")}">${unit==="%"?v+"%":fmt(v)}</text>`;
+  }
+  const step = (t1-t0 > 90*60000 ? 30 : t1-t0 > 20*60000 ? 10 : 2)*60000; for(let t=Math.ceil(t0/step)*step; t<=t1; t+=step){
+    g += `<text x="${x(t)}" y="${H-5}" text-anchor="middle" font-size="9" fill="${css("--muted")}">${hhmm(new Date(t))}</text>`;
+  }
+  const d = series.map((s,i)=>`${i?"L":"M"}${x(+s.t).toFixed(1)},${y(s.v).toFixed(1)}`).join("");
+  const last = series[series.length-1];
+  g += `<path d="${d}L${x(t1)},${H-pb}L${pl},${H-pb}Z" fill="${css("--accent")}" opacity=".12"/>`;
+  g += `<path d="${d}" fill="none" stroke="${css("--accent")}" stroke-width="1.8" vector-effect="non-scaling-stroke"/>`;
+  g += `<circle cx="${x(t1)}" cy="${y(last.v)}" r="3" fill="${css("--accent")}"/>`;
+  g += `<text x="${x(t1)-4}" y="${y(last.v)-6}" text-anchor="end" font-size="10" font-weight="600" fill="${css("--fg")}">${unit==="%"?Math.round(last.v)+"%":fmt(Math.round(last.v))+unit}</text>`;
+  chart.innerHTML = g;
+}
+
+function renderAll(){ renderKpis(); renderList(); renderMap(); renderMiv(); renderChart(); }
+
+// legende linksonder
+const legendEl = (()=>{ const c = L.control({position:"bottomleft"}); let d;
+  c.onAdd = ()=>{ d = L.DomUtil.create("div","legend"); d.innerHTML =
+    `<div><i class="r" style="background:${css("--ok")}"></i>&lt; 70 % bezet <i class="r" style="background:${css("--warn")};margin-left:6px"></i>70–90 <i class="r" style="background:${css("--crit")};margin-left:6px"></i>&gt; 90</div>
+     <div class="mivleg" hidden><i class="d" style="background:${css("--ok")}"></i>&gt; 70 km/u <i class="d" style="background:${css("--warn")};margin-left:6px"></i>30–70 <i class="d" style="background:${css("--crit")};margin-left:6px"></i>&lt; 30 (MIV)</div>`; return d; };
+  c.addTo(map); return { set hidden(h){ d.querySelector(".mivleg").hidden = h || !miv; } };
+})();
+
+function setFilter(f){ filter=f; [["all",fAll],["lez",fLez],["out",fOut]].forEach(([k,b])=>b.setAttribute("aria-pressed",k===f)); renderList(); renderMap(); }
+fAll.onclick=()=>setFilter("all"); fLez.onclick=()=>setFilter("lez"); fOut.onclick=()=>setFilter("out");
+sortBtn.onclick=()=>{ sortOcc=!sortOcc; sortBtn.setAttribute("aria-pressed",sortOcc); renderList(); };
+
+async function tick(withHist){
+  try{
+    if(withHist) await loadHist();
+    await Promise.all([loadLive(), loadMiv()]);
+    legendEl.hidden = !mivOn;
+    renderAll();
+  }catch(e){
+    dot.className="dot err"; stamp.textContent="data.stad.gent niet bereikbaar, nieuwe poging over een minuut";
+  }
+}
+(async()=>{
+  await tick(true);
+  if(garages.length){ const b=L.latLngBounds(garages.filter(g=>g.lat).map(g=>[g.lat,g.lon])); map.fitBounds(b.pad(.08)); }
+  let n=0; setInterval(()=>tick(++n%10===0), 60000); // live elke minuut, historiek elke 10 min opnieuw
+})();
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change",renderAll);
+</script>
+</body>
+</html>
