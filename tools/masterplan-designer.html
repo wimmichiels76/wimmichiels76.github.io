@@ -689,7 +689,8 @@ function compute(r){
   const amv=autoMvt(s.pv,s.ms,s.bezet); autoMvDag+=amv;
   const rit= s.ritwk&&isWk? s.ritwk : (s.ritD||s.rit||{in:Array(24).fill(1/24),uit:Array(24).fill(1/24)});
   const rin=rit.in||Array(24).fill(1/24), ruit=rit.uit||Array(24).fill(1/24);
-  for(let h=0;h<24;h++){hourIn[h]+=amv*(rin[h]||0); hourUit[h]+=amv*(ruit[h]||0);}
+  const amvR=amv/2; // RLB-ritdistributie is per richting: "In" = % van de aankomende, "Uit" = % van de vertrekkende ritten (elk de helft van amv)
+  for(let h=0;h<24;h++){hourIn[h]+=amvR*(rin[h]||0); hourUit[h]+=amvR*(ruit[h]||0);}
  });
 
  const am=parseInt(document.getElementById('amHour').value), pm=parseInt(document.getElementById('pmHour').value);
